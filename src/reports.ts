@@ -5,7 +5,7 @@ import { config } from "./config.ts";
 import { type Db, one, pool, rows, withOrg, withSystem } from "./db.ts";
 import { parseDate } from "./dates.ts";
 import { readPdfPages, UnreadablePdf } from "./pdf-text.ts";
-import { checkEvidence, samePlace, statesQuantity } from "./text.ts";
+import { checkEvidence, quantityOnPage, samePlace } from "./text.ts";
 
 export interface Report {
   id: string; org_id: string; filename: string; page_count: number; status: "queued" | "processing" | "ready" | "failed" | "reviewed";
@@ -140,8 +140,7 @@ async function saveReading(db: Db, r: {
     const pastQuote = m?.past_quote ? r.input.quoteIds.get(m.past_quote) : undefined;
     // "Quoted" hides money from the contractor, so it needs a real past quote behind it.
     const status = !m ? (r.input.quoteIds.size ? "unclear" : "unquoted") : m.quote_status === "quoted" && !pastQuote ? "unclear" : m.quote_status;
-    const stated = f.quantity !== null && f.quantity > 0 && !!f.quantity_quote && statesQuantity(f.quantity_quote, f.quantity)
-      && checkEvidence(f.quantity_quote, r.pages[f.page - 1]) !== "not_found";
+    const stated = quantityOnPage(f, r.pages[f.page - 1]);
     const finding = await one<{ id: string }>(db,
       `INSERT INTO findings (org_id, report_id, position, source, page, evidence, evidence_check, system, title, location, severity,
          code_ref, scope, work_type, question, quantity_note, match_status, match_reason, matched_quote_id)

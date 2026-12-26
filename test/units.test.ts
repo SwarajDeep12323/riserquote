@@ -5,7 +5,7 @@ import { CsvProblem, readPastQuotes, readPriceList, toCsv } from "../src/csv.ts"
 import { floridaDeadline, nextFollowup, parseDate, todayIn } from "../src/dates.ts";
 import { formatMoney, lineTotal, parseMoney, parseQty, parseTaxRate, quoteTotals } from "../src/money.ts";
 import { RateLimiter } from "../src/security.ts";
-import { checkEvidence, samePlace, statesQuantity } from "../src/text.ts";
+import { checkEvidence, quantityOnPage, samePlace, statesQuantity } from "../src/text.ts";
 
 test("money is parsed strictly and totalled in whole cents", () => {
   assert.equal(parseMoney("$1,234.5"), 123450);
@@ -47,6 +47,23 @@ test("quoted evidence must really be on the page", () => {
   assert.ok(statesQuantity("two gauges", 2));
   assert.ok(!statesQuantity("12V 7Ah batteries", 2));
   assert.ok(!statesQuantity("several heads", 7));
+});
+
+test("a quantity counts only when the report states it, however briefly it is quoted", () => {
+  const page = "Batteries passed load test? No (2) 12V 7Ah batteries dated 2019 failed load test. 1 emergency light out, stair B. One 2-1/2 in. FDC cap missing. Visited 3/2/2026.";
+  const stated = (quantity: number, quantity_quote: string, evidence: string) => quantityOnPage({ quantity, quantity_quote, evidence }, page);
+  const batteries = "(2) 12V 7Ah batteries dated 2019 failed load test.";
+  assert.ok(stated(2, "(2)", batteries));
+  assert.ok(stated(2, "2", batteries));
+  assert.ok(stated(2, "(2) 12V 7Ah batteries", batteries));
+  assert.ok(stated(1, "1", "1 emergency light out"));
+  assert.ok(stated(1, "One", "One 2-1/2 in. FDC cap missing"));
+  assert.ok(!stated(12, "12", batteries), "a voltage");
+  assert.ok(!stated(2, "2", "One 2-1/2 in. FDC cap missing"), "a pipe size");
+  assert.ok(!stated(2, "2", "Visited 3/2/2026."), "a date");
+  assert.ok(!stated(3, "3", batteries), "not in the evidence");
+  assert.ok(!stated(4, "(4)", "(4) batteries failed"), "evidence that isn't on the page");
+  assert.ok(!stated(2, "two", batteries), "words the report doesn't use");
 });
 
 test("buildings match across different spellings of an address", () => {

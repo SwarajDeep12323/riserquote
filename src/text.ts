@@ -46,3 +46,16 @@ export function statesQuantity(quote: string, quantity: number): boolean {
   const word = NUMBER_WORDS[quantity];
   return !!word && new RegExp(`\\b${word}\\b`).test(s);
 }
+
+/**
+ * Is the reader's quantity really in the report? A short quote such as "(2)" would match something on almost any page,
+ * so it must stand alone inside evidence that was itself found there. The 2 in 2-1/2 in. or the 12 in 12V doesn't count.
+ */
+export function quantityOnPage(f: { quantity: number | null; quantity_quote: string | null; evidence: string }, pageText: string | undefined): boolean {
+  if (!f.quantity || f.quantity < 0 || !f.quantity_quote || !statesQuantity(f.quantity_quote, f.quantity)) return false;
+  const onPage = checkEvidence(f.quantity_quote, pageText);
+  if (onPage !== "not_found") return true;
+  const short = squash(f.quantity_quote);
+  if (short.length >= 4 || checkEvidence(f.evidence, pageText) !== "found") return false;
+  return new RegExp(`(?<![a-z0-9]|[\\d][-/.])${short}(?![a-z0-9]|[-/.]\\d)`).test(f.evidence.toLowerCase());
+}

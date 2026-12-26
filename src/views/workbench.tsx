@@ -37,6 +37,7 @@ const Status = ({ f }: { f: Finding }) => {
   if (f.match_status === "unclear") return <Pill tone="yellow">Maybe quoted</Pill>;
   const o = outcome(f);
   if (o.kind === "priced") return <Pill tone="green">{formatMoney(o.cents)}</Pill>;
+  if (f.work_type === "priceable") return <Pill tone="yellow">{f.lines.length ? "Needs a quantity" : "Needs a price"}</Pill>;
   return o.kind === "site_visit" ? <Pill tone="red">Site visit</Pill> : <Pill tone="yellow">Question</Pill>;
 };
 
