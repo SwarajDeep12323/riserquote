@@ -1,0 +1,4 @@
+name,code,unit,price,taxable,every quote
+Example: 12V 7Ah battery,BAT-12-7,each,48.50,yes,no
+Example: Technician labor,LAB-1,hour,125.00,no,no
+Example: Trip charge,TRIP,each,95.00,no,yes

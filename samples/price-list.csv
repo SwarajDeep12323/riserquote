@@ -1,0 +1,16 @@
+name,code,unit,price,taxable,every quote
+12V 7Ah sealed battery,BAT-12-7,each,48.50,yes,no
+12V 18Ah sealed battery,BAT-12-18,each,92.00,yes,no
+Battery replacement labor,LAB-BAT,flat rate,145.00,no,no
+Pressure gauge 0-300 psi,GA-300,each,38.00,yes,no
+Gauge replacement labor,LAB-GA,each,55.00,no,no
+Five-year internal pipe inspection,SVC-5YR,per system,685.00,no,no
+Spare sprinkler cabinet with six heads and wrench,CAB-6,each,165.00,yes,no
+Pendent sprinkler head with labor,HD-PEND,each,118.00,no,no
+Extinguisher annual maintenance,EXT-ANN,each,18.00,no,no
+Emergency light replacement,EML-1,each,164.00,yes,no
+FDC cap 2-1/2 in.,FDC-CAP,each,42.00,yes,no
+FDC identification sign,SGN-FDC,each,29.00,yes,no
+Small parts installation labor,LAB-SM,flat rate,85.00,no,no
+Technician labor,LAB-HR,hour,125.00,no,no
+Trip charge,TRIP,each,95.00,no,yes
