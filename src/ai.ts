@@ -226,6 +226,12 @@ export function classifyFailure(err: unknown, attempt: number): Failure {
   if (status === 401 || status === 403 || (status === 400 && err instanceof GeminiError && /api key/i.test(err.message))) {
     return { retry: true, countsAsAttempt: false, waitSeconds: 600, message: "The AI provider rejected the API key. Check it in the server settings. Trying again every 10 minutes." };
   }
+  if (status === 402) {
+    return { retry: true, countsAsAttempt: false, pausesQueue: true, waitSeconds: 1800, message: "The AI account has run out of credit. This report keeps its place in line. Buy credits with the AI provider, and reading starts again within 30 minutes." };
+  }
+  if (status === 503 || status === 529) {
+    return { retry: true, countsAsAttempt: false, waitSeconds: 300, message: "The AI provider is overloaded. This report keeps its place in line and is tried again in five minutes." };
+  }
   if (status === 429) {
     if (err instanceof GeminiError && err.quota.daily) {
       return { retry: true, countsAsAttempt: false, pausesQueue: true, waitSeconds: 3600, message: "Google's daily limit for this AI key is used up. This report keeps its place in line, and the app tries again every hour. The limit resets at midnight Pacific time." };

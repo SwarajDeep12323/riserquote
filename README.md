@@ -49,8 +49,8 @@ What free means:
 
 Do this before a real report arrives.
 
-1. **Gemini.** In AI Studio, set up billing on the key's project. Set a spend cap. Then set `GEMINI_BILLING` to `on` in Render's Environment page. The app can't check billing itself, so set this only when billing is really active.
-2. **Render.** In `render.yaml`, change the database plan to `0.1c-256mb` and the service plan to `0.5c-512mb`. That was about $13 a month plus storage in December 2026.
+1. **Gemini.** In AI Studio, set up billing on the key's project, turn on auto-reload, and set a monthly spend cap. If credit runs out, reports wait in line until you add more. Then set `GEMINI_BILLING` to `on` in Render's Environment page. The app can't check billing itself, so set this only when billing is really active.
+2. **Render.** In `render.yaml`, change the database plan to `0.1c-256mb`, add `diskSizeGB: 5` under it, and change the service plan to `0.5c-512mb`. On the free plan the site falls asleep after 15 idle minutes, even with reports waiting, and the database stops at 1 GB. That was about $13 a month plus storage in December 2026.
 3. **Domain.** In the service's **Settings**, under **Custom Domains**, add it and create the DNS records Render lists. Then set `BASE_URL` to `https://yourdomain.com`. **Until `BASE_URL` matches the address people use, every form there is refused.**
 4. **Promises.** Read `/data` on the site. It makes promises about your files, staff and suppliers in your name, so change anything that isn't true. Set `LEGAL_NAME` if your business has a registered name.
 

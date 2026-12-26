@@ -277,7 +277,9 @@ test("temporary failures retry, permanent ones stop, a bad key never uses up att
   assert.match(gemini(400, "API key not valid. Please pass a valid API key.").message, /API key/);
   assert.equal(gemini(400, "Invalid JSON payload received.").retry, false);
   assert.deepEqual([gemini(429, "quota").retry, gemini(429, "quota").countsAsAttempt], [true, false]);
-  assert.equal(gemini(503, "overloaded").countsAsAttempt, true);
+  assert.equal(gemini(500, "internal").countsAsAttempt, true);
+  for (const status of [402, 503]) assert.equal(gemini(status, "").countsAsAttempt, false, `${status} must never use up attempts`);
+  assert.equal(gemini(402, "").pausesQueue, true);
 });
 
 test("a used-up AI limit keeps every report in line and doesn't repeat finished work", async () => {
