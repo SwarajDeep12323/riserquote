@@ -1,8 +1,8 @@
-import { claudeReader, type Reader } from "./ai.ts";
+import { createReader, type Reader } from "./ai.ts";
 import { processNextReport } from "./reports.ts";
 
 /** Reads queued reports in the background, two at a time. Returns a function that stops after the current ones. */
-export function startWorker(reader: Reader = claudeReader(), concurrency = 2, idleMs = 3000): () => Promise<void> {
+export function startWorker(reader: Reader = createReader(), concurrency = 2, idleMs = 3000): () => Promise<void> {
   let running = true;
   const loop = async () => {
     while (running) {

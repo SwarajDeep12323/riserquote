@@ -192,7 +192,7 @@ export function createApp() {
     const org = c.get("org");
     return withOrg(org.id, (db) => fn(db, org.id, c.get("actor")));
   };
-  const view = (c: Ctx): AppContext => ({ session: c.get("session"), orgId: c.get("org")?.id ?? "", orgName: c.get("org")?.name ?? null, isDemo: c.get("org")?.is_demo, aiReady: !!config.aiKey });
+  const view = (c: Ctx): AppContext => ({ session: c.get("session"), orgId: c.get("org")?.id ?? "", orgName: c.get("org")?.name ?? null, isDemo: c.get("org")?.is_demo, aiReady: !!config.ai.key });
   const notice = (c: Ctx) => NOTICES[c.req.query("ok") ?? ""];
 
   app.get("/app", async (c) => {
@@ -487,7 +487,7 @@ export function createApp() {
        FROM orgs o LEFT JOIN reports r ON r.org_id = o.id GROUP BY o.id ORDER BY o.is_demo, o.name`));
     const users = await rows<{ id: string; org_id: string; name: string; email: string; active: boolean }>(pool, "SELECT id, org_id, name, email, password_hash IS NOT NULL AS active FROM users WHERE org_id IS NOT NULL ORDER BY name");
     const leads = await rows<never>(pool, "SELECT * FROM leads WHERE handled_at IS NULL ORDER BY created_at DESC LIMIT 200");
-    return html(c, <OperatorPage ctx={{ session: c.get("session"), orgId: "", orgName: null, aiReady: !!config.aiKey }} session={c.get("session")} orgs={orgs} users={users} leads={leads} notice={notice(c)} {...extra} />, extra.error ? 400 : 200);
+    return html(c, <OperatorPage ctx={{ session: c.get("session"), orgId: "", orgName: null, aiReady: !!config.ai.key }} session={c.get("session")} orgs={orgs} users={users} leads={leads} notice={notice(c)} {...extra} />, extra.error ? 400 : 200);
   };
   const operatorTry = async (c: Ctx, fn: () => Promise<Response>) => {
     try {

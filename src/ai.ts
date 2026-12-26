@@ -88,24 +88,96 @@ export interface Reader {
 /** The report itself is the problem, so trying again unchanged will not help. */
 export class CannotRead extends Error {}
 
-export function claudeReader(apiKey = config.aiKey): Reader {
-  const client = new Anthropic({ apiKey });
+/** Shown while the AI key is on a free tier. See config.ai.demoOnly. */
+export const DEMO_ONLY_MESSAGE = "Customer reports are switched off, because the AI key is on Google's free tier, where Google may keep and review files. Turn on billing for the key, then set GEMINI_BILLING to on.";
+
+const TOO_LONG = "This report is too long to read in one go. Split the PDF and upload the parts.";
+const DECLINED = "The AI provider declined to read this report. Add its findings by hand.";
+const EXTRACT_REQUEST = "List every problem in this inspection report.";
+
+export const createReader = (): Reader => (config.ai.provider === "gemini" ? geminiReader() : claudeReader());
+
+export class GeminiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+/** Gemini takes a subset of JSON Schema, which leaves out the bounds zod adds to whole numbers. */
+export const geminiSchema = (schema: z.ZodType) => {
+  const { $schema: _, ...rest } = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.minimum; delete jsonSchema.maximum; } });
+  return rest;
+};
+
+interface GeminiReply {
+  candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+  promptFeedback?: { blockReason?: string };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  modelVersion?: string;
+}
+
+export function geminiReader(apiKey = config.ai.key, send: typeof fetch = fetch): Reader {
+  async function ask<T>(schema: z.ZodType<T>, system: string, parts: object[]): Promise<{ data: T; usage: Usage }> {
+    const response = await send(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.ai.model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(280_000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          maxOutputTokens: 64_000,
+          thinkingConfig: { thinkingLevel: config.ai.effort.toUpperCase() },
+          responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: geminiSchema(schema) } },
+        },
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+      throw new GeminiError(response.status, body?.error?.message ?? `HTTP ${response.status}`);
+    }
+    const reply = await response.json() as GeminiReply;
+    const candidate = reply.candidates?.[0], reason = candidate?.finishReason;
+    if (reply.promptFeedback?.blockReason || reason === "SAFETY" || reason === "PROHIBITED_CONTENT" || reason === "BLOCKLIST" || reason === "SPII") throw new CannotRead(DECLINED);
+    if (reason === "MAX_TOKENS") throw new CannotRead(TOO_LONG);
+    const text = candidate?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
+    if (reason !== "STOP" || !text) throw new Error(`the AI returned no usable answer (${reason})`);
+    const usage = reply.usageMetadata;
+    return {
+      data: schema.parse(JSON.parse(text)),
+      usage: {
+        model: reply.modelVersion ?? config.ai.model,
+        input: usage?.promptTokenCount ?? 0,
+        output: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+      },
+    };
+  }
+
+  return {
+    extract: (pdf) => ask(Extraction, EXTRACT_PROMPT, [
+      { inlineData: { mimeType: "application/pdf", data: pdf.toString("base64") } },
+      { text: EXTRACT_REQUEST },
+    ]),
+    match: (input) => ask(Matching, MATCH_PROMPT, [{ text: JSON.stringify(input) }]),
+  };
+}
+
+function claudeReader(): Reader {
+  const client = new Anthropic({ apiKey: config.ai.key });
 
   async function ask<T>(schema: z.ZodType<T>, system: string, content: Anthropic.Beta.BetaContentBlockParam[]): Promise<{ data: T; usage: Usage }> {
     const message = await client.beta.messages.stream({
-      model: config.aiModel,
+      model: config.ai.model,
       max_tokens: 64_000,
       system,
-      output_config: { effort: config.aiEffort, format: betaZodOutputFormat(schema) },
+      output_config: { effort: config.ai.effort, format: betaZodOutputFormat(schema) },
       // If a safety check wrongly declines a report, the provider retries it on its own fallback model.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       messages: [{ role: "user", content }],
     }).finalMessage();
 
-    if (message.stop_reason === "refusal") throw new CannotRead("The AI provider declined to read this report. Add its findings by hand.");
+    if (message.stop_reason === "refusal") throw new CannotRead(DECLINED);
     if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") {
-      throw new CannotRead("This report is too long to read in one go. Split the PDF and upload the parts.");
+      throw new CannotRead(TOO_LONG);
     }
     if (message.stop_reason !== "end_turn" || !message.parsed_output) {
       throw new Error(`the AI returned no usable answer (${message.stop_reason})`);
@@ -124,7 +196,7 @@ export function claudeReader(apiKey = config.aiKey): Reader {
   return {
     extract: (pdf) => ask(Extraction, EXTRACT_PROMPT, [
       { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.toString("base64") } },
-      { type: "text", text: "List every problem in this inspection report." },
+      { type: "text", text: EXTRACT_REQUEST },
     ]),
     match: (input) => ask(Matching, MATCH_PROMPT, [{ type: "text", text: JSON.stringify(input) }]),
   };
@@ -136,14 +208,16 @@ export type Failure = { retry: boolean; countsAsAttempt: boolean; waitSeconds: n
 export function classifyFailure(err: unknown, attempt: number): Failure {
   const backoff = Math.min(30 * 2 ** attempt, 900);
   if (err instanceof CannotRead) return { retry: false, countsAsAttempt: true, waitSeconds: 0, message: err.message };
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    return { retry: true, countsAsAttempt: false, waitSeconds: 600, message: "The AI provider rejected the API key. Check ANTHROPIC_API_KEY. Trying again every 10 minutes." };
+  const status = err instanceof Anthropic.APIError || err instanceof GeminiError ? err.status : undefined;
+  // Gemini answers a wrong key with 400, the status it also uses for a bad request.
+  if (status === 401 || status === 403 || (status === 400 && err instanceof GeminiError && /api key/i.test(err.message))) {
+    return { retry: true, countsAsAttempt: false, waitSeconds: 600, message: "The AI provider rejected the API key. Check it in the server settings. Trying again every 10 minutes." };
   }
-  if (err instanceof Anthropic.RateLimitError) {
-    return { retry: true, countsAsAttempt: false, waitSeconds: Math.max(backoff, 60), message: "The AI provider's rate or spending limit was reached. Trying again shortly." };
+  if (status === 429) {
+    return { retry: true, countsAsAttempt: false, waitSeconds: Math.max(backoff, 60), message: "The AI provider's rate, daily or spending limit was reached. Trying again shortly." };
   }
-  if (err instanceof Anthropic.BadRequestError) {
-    return { retry: false, countsAsAttempt: true, waitSeconds: 0, message: `The AI provider refused the request: ${err.message.slice(0, 300)}` };
+  if (status === 400 || status === 404) {
+    return { retry: false, countsAsAttempt: true, waitSeconds: 0, message: `The AI provider refused the request: ${(err as Error).message.slice(0, 300)}` };
   }
   return { retry: true, countsAsAttempt: true, waitSeconds: backoff, message: "Reading failed because of a temporary problem. Trying again shortly." };
 }

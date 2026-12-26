@@ -1,22 +1,22 @@
-# Render Blueprint: creates the web service and its database together.
+# Render Blueprint: creates the web service and its database together, on free plans.
+# Free is for showing a demo: the site sleeps when idle, and the database expires 30 days after it is created.
+# Before the first customer, see "Move to paid" in README.md.
 databases:
   - name: riserquote-db
-    plan: 0.1c-256mb
+    plan: free
     postgresMajorVersion: "16"
     region: ohio
-    diskSizeGB: 5
     ipAllowList: [] # reachable only from inside Render
 
 services:
   - type: web
     name: riserquote
     runtime: node
-    plan: 0.5c-512mb
+    plan: free
     region: ohio
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -24,7 +24,9 @@ services:
         fromDatabase: { name: riserquote-db, property: connectionString }
       - key: TRUSTED_IP_HEADER
         value: cf-connecting-ip
-      - key: ANTHROPIC_API_KEY
+      - key: SEED_DEMO
+        value: "on"
+      - key: GEMINI_API_KEY
         sync: false # Render asks for these during setup, so they never touch the repository
       - key: OPERATOR_EMAIL
         sync: false

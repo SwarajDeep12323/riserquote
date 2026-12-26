@@ -1,6 +1,19 @@
 import { config } from "../config.ts";
 import { Mark, Public } from "./layout.tsx";
 
+const READER = {
+  gemini: {
+    short: "and Google, whose Gemini AI reads the PDFs",
+    who: <><b>Google</b>, whose Gemini AI reads the reports.</>,
+    keeps: <>Google says it <a href="https://ai.google.dev/gemini-api/terms">doesn't use content from the paid Gemini API to improve its products</a>, and logs it for a limited time to detect abuse and meet legal duties.</>,
+  },
+  claude: {
+    short: "and Anthropic, whose Claude AI reads the PDFs",
+    who: <><b>Anthropic</b>, the US company behind the Claude AI.</>,
+    keeps: <>Anthropic says it <a href="https://privacy.claude.com/en/articles/7996866">deletes API inputs and outputs within 30 days</a>, with exceptions such as legal requirements and content flagged under its usage policy.</>,
+  },
+}[config.ai.provider];
+
 const Header = () => (
   <header class="site-head wrap">
     <Mark />
@@ -84,7 +97,7 @@ export const Landing = ({ sent }: { sent: boolean }) => (
       <section class="band tint"><div class="wrap">
         <h2>Before you send us anything</h2>
         <dl class="qa">
-          <div><dt>Who sees my reports?</dt><dd>Our team in India, and Anthropic, whose Claude AI reads the PDFs. Each contractor's files are kept separate. <a href="/data">Read how we handle files</a>.</dd></div>
+          <div><dt>Who sees my reports?</dt><dd>Our team in India, {READER.short}. Each contractor's files are kept separate. <a href="/data">Read how we handle files</a>.</dd></div>
           <div><dt>Will you contact my customers?</dt><dd>No. We never email, call or write to a building owner. Only you send quotes.</dd></div>
           <div><dt>Does AI set the prices?</dt><dd>No. It never sees your prices. It suggests which entry fits, a person checks, and ordinary arithmetic adds up the quote.</dd></div>
           <div><dt>What if you miss something?</dt><dd>It can happen, so keep your own review. You see the report page behind every item, and nothing goes out until you approve it.</dd></div>
@@ -124,17 +137,18 @@ export const DataPage = () => (
     <main class="wrap prose">
       <h1>How we handle your files</h1>
       <p>Inspection reports name your customers and describe their buildings. This page says who can see them and what happens to them.</p>
+      {config.ai.demoOnly && <p class="notice">We aren't taking customer reports yet. Uploads are switched off for every account except our own demonstration, which uses made-up reports.</p>}
       <h2>Who can see them</h2>
       <ul>
         <li><b>You</b>, and anyone at your company you ask us to add.</li>
         <li><b>Our team in India</b>, who check every item against your report.</li>
-        <li><b>Anthropic</b>, the US company behind the Claude AI. The PDFs, and the text of related findings, quote descriptions and price list names, are sent to its commercial API to be read. We don't send it your prices.</li>
+        <li>{READER.who} The PDFs, and the text of related findings, quote descriptions and price list names, are sent to its paid API to be read. We don't send it your prices.</li>
         <li><b>Render</b>, the company that hosts our application and database.</li>
       </ul>
       <p>Other contractors who use RiserQuote can't see your files. The database itself blocks one company's account from reading another's rows.</p>
       <h2>How long they are kept</h2>
       <p>We keep your files until you ask us to delete them. When you ask, we delete the reports, findings, price list and quotes from the live application. Database backups expire a few days later.</p>
-      <p>Anthropic says it <a href="https://privacy.claude.com/en/articles/7996866">deletes API inputs and outputs within 30 days</a>, with exceptions such as legal requirements and content flagged under its usage policy.</p>
+      <p>{READER.keeps}</p>
       <h2>What we don't do</h2>
       <ul>
         <li>We don't contact your customers.</li>

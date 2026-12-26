@@ -2,31 +2,59 @@
 
 Turns fire-inspection PDFs into repair quotes for US fire-protection contractors. It reads each report, finds the repairs nobody quoted, prices them from the contractor's own price list, and drafts a quote for the contractor to approve and send.
 
-- **AI reads, code prices.** Claude lists findings and suggests price list entries. It is never sent a price. Totals are whole-cent arithmetic in `src/money.ts`.
+- **AI reads, code prices.** Gemini lists findings and suggests price list entries. It is never sent a price. Totals are whole-cent arithmetic in `src/money.ts`.
 - **A person decides every item.** Code checks that the AI's quoted words are on the page it cites, and that a quantity is really stated. Anything unproven becomes a question, not a guess.
 - **The contractor approves and sends.** The app never contacts a building owner.
 
-## Put it online
+## Test the AI on your computer
 
-You need an [Anthropic](https://platform.claude.com/) API key and a [Render](https://render.com) account.
+Needs [Node 22 or later](https://nodejs.org) and a Gemini key from [Google AI Studio](https://aistudio.google.com/apikey). No database is needed.
 
-1. **Get the key.** In the Claude Console, create a workspace for RiserQuote, set a monthly spend limit, and create a key in it. Keep it in your password manager.
-2. **Create the service.** In Render, choose **New**, then **Blueprint**, and pick this repository. Render reads `render.yaml` and asks for:
+1. Put the key in a file named `.env`, next to `.env.example`. These two lines are enough:
+
+   ```
+   DATABASE_URL=postgres://unused
+   GEMINI_API_KEY=your-key
+   ```
+
+2. In a terminal opened in this folder, run `npm ci`, then `npm run ai:check`.
+
+If Node says no key is set, check that Windows didn't name the file `.env.txt`.
+
+It reads the three made-up reports, compares them with prepared answers, and prints what was missed and what a report would cost on a paid key. It never prints the key.
+
+## Put a demo online for free
+
+You need a [Render](https://render.com) account connected to GitHub.
+
+1. In Render, choose **New**, then **Blueprint**, and pick this repository. Render reads `render.yaml` and asks for:
 
    | Name | What to enter |
    |---|---|
-   | `ANTHROPIC_API_KEY` | The key from step 1 |
+   | `GEMINI_API_KEY` | Your Gemini key |
    | `OPERATOR_EMAIL` | The email you will log in with |
    | `OPERATOR_PASSWORD` | At least 12 characters, not used anywhere else |
    | `CONTACT_EMAIL` | Shown on the public site. Leave it empty to hide it |
 
-3. **Log in** at the `onrender.com` address Render shows, plus `/login`. Then delete `OPERATOR_PASSWORD` from the service's Environment page.
-4. **Add your domain.** In the service's **Settings**, under **Custom Domains**, add it and create the DNS records Render lists. Then set the environment variable `BASE_URL` to `https://yourdomain.com`. **Until `BASE_URL` matches the address people use, every form there is refused.**
-5. **Check the AI.** In the service's **Shell**, run `npx tsx src/cli/ai-check.ts`. It reads the three sample reports, compares them with prepared answers, and prints what was missed and the cost per report. Do this before the first customer.
+2. **Log in** at the `onrender.com` address Render shows, plus `/login`. A made-up company is there, and Gemini reads its three reports within a few minutes. Then delete `OPERATOR_PASSWORD` from the service's Environment page.
 
-At December 2026 prices this is about $13 a month plus $0.30 per GB of database storage, plus AI use.
+What free means:
 
-Before customer files arrive, read `/data` on the site. It makes promises about your files, staff and suppliers in your name, so change anything that isn't true. Set `LEGAL_NAME` if your business has a registered name.
+- **Made-up reports only.** Google may use what a free key sends to improve its products, and people may read it. The app refuses uploads for every company except the demo one.
+- **It sleeps.** After 15 minutes without visitors the site stops, and the next visit takes about a minute.
+- **The database expires after 30 days**, without backups. Copy out any requests from the landing page before then.
+- **Google limits free requests per day.** Your limit is shown in AI Studio. Each report uses two requests.
+
+## Move to paid
+
+Do this before a real report arrives.
+
+1. **Gemini.** In AI Studio, set up billing on the key's project. Set a spend cap. Then set `GEMINI_BILLING` to `on` in Render's Environment page. The app can't check billing itself, so set this only when billing is really active.
+2. **Render.** In `render.yaml`, change the database plan to `0.1c-256mb` and the service plan to `0.5c-512mb`. That was about $13 a month plus storage in December 2026.
+3. **Domain.** In the service's **Settings**, under **Custom Domains**, add it and create the DNS records Render lists. Then set `BASE_URL` to `https://yourdomain.com`. **Until `BASE_URL` matches the address people use, every form there is refused.**
+4. **Promises.** Read `/data` on the site. It makes promises about your files, staff and suppliers in your name, so change anything that isn't true. Set `LEGAL_NAME` if your business has a registered name.
+
+To use Claude instead, leave `GEMINI_API_KEY` empty and set `ANTHROPIC_API_KEY`. The site's text follows the key.
 
 ## Serve a contractor
 
@@ -51,7 +79,7 @@ npm run demo:seed     # a made-up contractor with three sample reports
 npm run dev           # http://localhost:3000
 ```
 
-`npm test` runs the tests against `riserquote_test`, which it erases. `npm run ai:check` calls the live AI and costs money. `npm run demo:seed` recreates only the demo contractor.
+`npm test` runs the tests against `riserquote_test`, which it erases. `npm run ai:check` calls the live AI, which costs money on a paid key. `npm run demo:seed` recreates only the demo contractor.
 
 ## How it is built
 

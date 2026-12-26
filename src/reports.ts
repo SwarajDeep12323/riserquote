@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { type Extraction, type MatchInput, type Matching, type Reader, type Usage, CannotRead, classifyFailure } from "./ai.ts";
+import { type Extraction, type MatchInput, type Matching, type Reader, type Usage, CannotRead, classifyFailure, DEMO_ONLY_MESSAGE } from "./ai.ts";
 import { audit, SYSTEM_ACTOR, UserError, type Actor } from "./audit.ts";
-import { type Db, one, rows, withOrg, withSystem } from "./db.ts";
+import { config } from "./config.ts";
+import { type Db, one, pool, rows, withOrg, withSystem } from "./db.ts";
 import { parseDate } from "./dates.ts";
 import { readPdfPages, UnreadablePdf } from "./pdf-text.ts";
 import { checkEvidence, samePlace, statesQuantity } from "./text.ts";
@@ -14,6 +15,7 @@ export interface Report {
 export const REPORT_COLUMNS = "id, org_id, filename, page_count, status, attempts, error, reader_notes, building, address, state, contact, inspection_date, inspection_type, review_seconds, reviewed_at, created_at, ai_model";
 
 export async function addReport(orgId: string, actor: Actor, filename: string, bytes: Buffer): Promise<string> {
+  await assertMayRead(orgId);
   let pages: string[];
   try {
     pages = await readPdfPages(bytes);
@@ -34,6 +36,12 @@ export async function addReport(orgId: string, actor: Actor, filename: string, b
   });
 }
 
+async function assertMayRead(orgId: string): Promise<void> {
+  if (!config.ai.demoOnly) return;
+  const org = await one<{ is_demo: boolean }>(pool, "SELECT is_demo FROM orgs WHERE id = $1", [orgId]);
+  if (!org?.is_demo) throw new UserError(DEMO_ONLY_MESSAGE, 409);
+}
+
 const MAX_ATTEMPTS = 4;
 
 /** Takes one queued report, or one whose worker died, and reads it. Returns false when there is nothing to do. */
@@ -44,8 +52,9 @@ export async function processNextReport(reader: Reader, onlyId: string | null = 
                  WHERE ((status = 'queued' AND next_attempt_at <= now())
                     OR (status = 'processing' AND locked_at < now() - interval '30 minutes'))
                    AND ($1::uuid IS NULL OR id = $1)
+                   AND (NOT $2::boolean OR org_id IN (SELECT id FROM orgs WHERE is_demo))
                  ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-     RETURNING id, org_id, attempts`, [onlyId]));
+     RETURNING id, org_id, attempts`, [onlyId, config.ai.demoOnly]));
   if (!job) return false;
   try {
     if (job.attempts > MAX_ATTEMPTS) throw new CannotRead("Reading stopped partway several times. Add the findings by hand, or split the PDF.");

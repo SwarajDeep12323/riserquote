@@ -1,5 +1,6 @@
 import { type Child, createContext, useContext } from "hono/jsx";
 import type { Session } from "../accounts.ts";
+import { config } from "../config.ts";
 
 const Head = ({ title, description }: { title: string; description?: string }) => (
   <head>
@@ -58,6 +59,7 @@ export const App = (p: { ctx: AppContext; title: string; tab?: (typeof TABS)[num
         </div>
       </header>
       {p.ctx.isDemo && <p class="strip">Demo company. The buildings, reports and prices are made up, and the findings were prepared by hand unless a report says the AI read it.</p>}
+      {p.ctx.isDemo && config.ai.demoOnly && p.ctx.aiReady && p.tab === "reports" && !p.wide && <p class="strip warn">Upload made-up reports only. This AI key is on Google's free tier, where Google may keep and review files.</p>}
       {!p.ctx.aiReady && p.tab === "reports" && !p.wide && <p class="strip warn">AI reading is off because no API key is set. Uploaded reports wait in line. You can still add findings by hand.</p>}
       <main class={p.wide ? "wide" : ""}>
         {p.notice && <p class="notice" role="status">{p.notice}</p>}

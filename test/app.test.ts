@@ -7,7 +7,8 @@ import { after, before, test } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
 import PDFDocument from "pdfkit";
 import { createOperator } from "../src/accounts.ts";
-import { classifyFailure, type Extraction, type Reader } from "../src/ai.ts";
+import { classifyFailure, Extraction, GeminiError, geminiReader, geminiSchema, Matching, type Reader } from "../src/ai.ts";
+import { config } from "../src/config.ts";
 import { createApp } from "../src/app.tsx";
 import { SYSTEM_ACTOR } from "../src/audit.ts";
 import { assertIsolationEnforced, migrate, one, pool, rows, withOrg, withSystem } from "../src/db.ts";
@@ -271,6 +272,66 @@ test("temporary failures retry, permanent ones stop, a bad key never uses up att
   location(await alice.post(`/app/reports/${id}/read-again`));
   assert.equal((await state())!.status, "queued");
   assert.equal(classifyFailure(apiError(400), 1).retry, false);
+
+  const gemini = (status: number, message: string) => classifyFailure(new GeminiError(status, message), 1);
+  assert.match(gemini(400, "API key not valid. Please pass a valid API key.").message, /API key/);
+  assert.equal(gemini(400, "Invalid JSON payload received.").retry, false);
+  assert.deepEqual([gemini(429, "quota").retry, gemini(429, "quota").countsAsAttempt], [true, false]);
+  assert.equal(gemini(503, "overloaded").countsAsAttempt, true);
+});
+
+test("Gemini is asked with the PDF and a schema it supports, and its answer is checked", async () => {
+  const report = { is_inspection_report: false, building: null, address: null, state: null, contact: null, inspection_date: null, inspection_type: null, notes: null, findings: [] };
+  let sent: { url: string; init: RequestInit } | undefined;
+  const reader = (reply: object, status = 200) => geminiReader("test-key", async (url, init) => {
+    sent = { url: String(url), init: init! };
+    return Response.json(reply, { status });
+  });
+  const answer = (text: string, finishReason = "STOP") => ({
+    candidates: [{ finishReason, content: { parts: [{ text: "thinking", thought: true }, { text }] } }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 7 }, modelVersion: "gemini-x",
+  });
+
+  const { data, usage } = await reader(answer(JSON.stringify(report))).extract(Buffer.from("pdf"));
+  assert.deepEqual([data, usage], [report, { model: "gemini-x", input: 10, output: 12 }]);
+  assert.ok(!sent!.url.includes("test-key"), "a key in the address would end up in logs");
+  const body = JSON.parse(sent!.init.body as string);
+  assert.equal(body.contents[0].parts[0].inlineData.data, Buffer.from("pdf").toString("base64"));
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
+
+  await assert.rejects(reader(answer('{"findings":')).extract(Buffer.from("x")));
+  await assert.rejects(reader(answer("{}")).extract(Buffer.from("x")), "an answer missing fields is refused");
+  await assert.rejects(reader(answer("{", "MAX_TOKENS")).extract(Buffer.from("x")), /too long/);
+  await assert.rejects(reader({ promptFeedback: { blockReason: "OTHER" } }).extract(Buffer.from("x")), /declined/);
+  await assert.rejects(reader({ error: { message: "quota" } }, 429).extract(Buffer.from("x")), (err: GeminiError) => err.status === 429);
+
+  const supported = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "anyOf", "description"]);
+  const check = (node: Record<string, any>) => {
+    for (const key of Object.keys(node)) assert.ok(supported.has(key), `${key} is not in Gemini's schema subset`);
+    for (const child of [...Object.values(node.properties ?? {}), ...(node.anyOf ?? []), ...(node.items ? [node.items] : [])]) check(child as Record<string, any>);
+  };
+  check(geminiSchema(Extraction));
+  check(geminiSchema(Matching));
+});
+
+test("a free key reads only the demo company's reports", async () => {
+  const waiting = await addReport(orgA, SYSTEM_ACTOR, "waiting.pdf", await pdfWith("a customer report that was queued before the free key was set"));
+  const demo = (await one<{ id: string }>(pool, "INSERT INTO orgs (name, is_demo) VALUES ('Made-up Co.', true) RETURNING id"))!.id;
+  config.ai.demoOnly = true;
+  try {
+    const refused = await alice.post("/app/reports", { file: new File([new Uint8Array(await pdfWith("another customer report with words"))], "b.pdf") }, { accept: "application/json" });
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /switched off/);
+    const reader: Reader = { extract: () => assert.fail("a customer's report reached the AI"), match: () => assert.fail() };
+    assert.equal(await processNextReport(reader, waiting), false);
+    const allowed = await addReport(demo, SYSTEM_ACTOR, "demo.pdf", await pdfWith("a made-up report for the demo company"));
+    assert.equal(await processNextReport(oddReader([], []), allowed), true);
+    assert.match(await (await app.request("/data")).text(), /aren't taking customer reports yet|aren&#39;t taking customer reports yet/);
+  } finally {
+    config.ai.demoOnly = false;
+  }
+  await withOrg(orgA, (db) => db.query("DELETE FROM reports WHERE id = $1", [waiting]));
+  await pool.query("DELETE FROM orgs WHERE id = $1", [demo]);
 });
 
 test("only the contractor can type a price, and the operator must say who approved", async () => {
