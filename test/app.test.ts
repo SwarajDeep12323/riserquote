@@ -280,6 +280,36 @@ test("temporary failures retry, permanent ones stop, a bad key never uses up att
   assert.equal(gemini(503, "overloaded").countsAsAttempt, true);
 });
 
+test("a used-up AI limit keeps every report in line and doesn't repeat finished work", async () => {
+  const ids = [await addReport(orgA, SYSTEM_ACTOR, "q1.pdf", await pdfWith("first report waiting for the AI limit")), await addReport(orgA, SYSTEM_ACTOR, "q2.pdf", await pdfWith("second report waiting for the AI limit"))] as const;
+  const state = (id: string) => withOrg(orgA, (db) => one<{ status: string; attempts: number; error: string | null; wait: number }>(db,
+    "SELECT status, attempts, error, extract(epoch FROM next_attempt_at - now())::int AS wait FROM reports WHERE id = $1", [id]));
+  // The shape Google sends, through the real reader.
+  const limited = geminiReader("k", async () => Response.json({ error: { message: "quota", details: [
+    { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] },
+    { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "34.5s" }] } }, { status: 429 }));
+  let extracted = 0;
+  const good = oddReader([{ title: "Kept" }], []);
+  const reader = (match: Reader["match"]): Reader => ({ extract: (pdf) => { extracted++; return good.extract(pdf); }, match });
+
+  await processNextReport(reader(limited.match), ids[0]);
+  const first = (await state(ids[0]))!, second = (await state(ids[1]))!;
+  assert.deepEqual([first.status, first.attempts], ["queued", 0]);
+  assert.match(first.error!, /daily limit/);
+  assert.match(await (await alice.get("/app/reports")).text(), /daily limit/);
+  assert.ok(first.wait > 3500 && second.wait > 3500, "the other report waits too");
+  assert.equal(await processNextReport(reader(good.match), ids[0]), false);
+
+  await withSystem((db) => db.query("UPDATE reports SET next_attempt_at = now() WHERE id = ANY($1)", [ids]));
+  await processNextReport(reader(good.match), ids[0]);
+  assert.equal((await state(ids[0]))!.status, "ready");
+  assert.equal(extracted, 1);
+
+  const minute = classifyFailure(new GeminiError(429, "slow down", { daily: false, retrySeconds: 90 }), 1);
+  assert.deepEqual([minute.waitSeconds, minute.countsAsAttempt], [90, false]);
+  await withOrg(orgA, (db) => db.query("DELETE FROM reports WHERE id = ANY($1)", [ids]));
+});
+
 test("Gemini is asked with the PDF and a schema it supports, and its answer is checked", async () => {
   const report = { is_inspection_report: false, building: null, address: null, state: null, contact: null, inspection_date: null, inspection_type: null, notes: null, findings: [] };
   let sent: { url: string; init: RequestInit } | undefined;

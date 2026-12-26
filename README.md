@@ -43,7 +43,7 @@ What free means:
 - **Made-up reports only.** Google may use what a free key sends to improve its products, and people may read it. The app refuses uploads for every company except the demo one.
 - **It sleeps.** After 15 minutes without visitors the site stops, and the next visit takes about a minute.
 - **The database expires after 30 days**, without backups. Copy out any requests from the landing page before then.
-- **Google limits free requests per day.** Your limit is shown in AI Studio. Each report uses two requests.
+- **Google limits free requests per day.** Your limit is shown in AI Studio. Each report uses two requests. When the limit is reached, reports stay in line and the app tries again every hour. Google counts the limit per project, so more keys from the same project add nothing, and its terms don't allow using extra accounts to get around it.
 
 ## Move to paid
 

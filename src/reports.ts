@@ -70,18 +70,25 @@ export async function processNextReport(reader: Reader, onlyId: string | null = 
       [job.id, job.attempts, retry ? "queued" : "failed",
         failure.retry && !retry ? "Reading failed several times. Press Read again, or add the findings by hand." : failure.message,
         failure.countsAsAttempt ? 0 : 1, failure.waitSeconds]));
+    if (failure.pausesQueue) {
+      await withSystem((db) => db.query(
+        "UPDATE reports SET next_attempt_at = greatest(next_attempt_at, now() + make_interval(secs => $1)) WHERE status = 'queued'", [failure.waitSeconds]));
+    }
   }
   return true;
 }
 
 async function readReport(reader: Reader, orgId: string, reportId: string, attempt: number): Promise<void> {
-  const file = await withOrg(orgId, (db) => one<{ bytes: Buffer; pages_text: string[]; page_count: number }>(db,
-    "SELECT f.bytes, r.pages_text, r.page_count FROM reports r JOIN report_files f ON f.report_id = r.id WHERE r.id = $1", [reportId]));
+  const file = await withOrg(orgId, (db) => one<{ bytes: Buffer; pages_text: string[]; page_count: number; first_step: FirstStep | null }>(db,
+    "SELECT f.bytes, r.pages_text, r.page_count, r.first_step FROM reports r JOIN report_files f ON f.report_id = r.id WHERE r.id = $1", [reportId]));
   if (!file) return; // deleted while queued
 
-  const { data, usage } = await reader.extract(file.bytes);
+  // A limit can be reached between the two AI steps. Keeping the first answer means the retry doesn't pay for it twice.
+  const { data, usage } = file.first_step ?? await reader.extract(file.bytes);
   if (!data.is_inspection_report) throw new CannotRead("This does not look like an inspection report. Check the file, or add findings by hand.");
   const found = data.findings.filter((f) => f.page >= 1 && f.page <= file.page_count);
+
+  if (!file.first_step) await withOrg(orgId, (db) => db.query("UPDATE reports SET first_step = $2 WHERE id = $1", [reportId, JSON.stringify({ data, usage })]));
 
   const { past, prices } = await withOrg(orgId, async (db) => ({
     past: await rows<PastQuote>(db, "SELECT id, quote_date, building, address, description FROM past_quotes ORDER BY quote_date DESC NULLS LAST"),
@@ -94,6 +101,7 @@ async function readReport(reader: Reader, orgId: string, reportId: string, attem
   await withOrg(orgId, (db) => saveReading(db, { orgId, reportId, attempt, data, found, pages: file.pages_text, matched, input, usage }));
 }
 
+type FirstStep = { data: Extraction; usage: Usage };
 interface PastQuote { id: string; quote_date: string | null; building: string; address: string; description: string }
 
 function buildMatchInput(data: Extraction, found: Extraction["findings"], past: PastQuote[], prices: { id: string; name: string; unit: string }[]) {
@@ -117,7 +125,7 @@ async function saveReading(db: Db, r: {
 }): Promise<void> {
   const { data, usage, matched } = r;
   const updated = await db.query(
-    `UPDATE reports SET status = 'ready', error = NULL, locked_at = NULL, building = $3, address = $4, state = $5, contact = $6,
+    `UPDATE reports SET status = 'ready', error = NULL, locked_at = NULL, first_step = NULL, building = $3, address = $4, state = $5, contact = $6,
        inspection_date = $7, inspection_type = $8, reader_notes = $9, ai_model = $10,
        ai_input_tokens = ai_input_tokens + $11, ai_output_tokens = ai_output_tokens + $12
      WHERE id = $1 AND status = 'processing' AND attempts = $2`,
@@ -162,6 +170,6 @@ export async function readAgain(db: Db, reportId: string): Promise<void> {
   const quote = await one(db, "SELECT 1 FROM quotes WHERE report_id = $1", [reportId]);
   if (quote) throw new UserError("This report already has a quote, so it can't be read again.", 409);
   const result = await db.query(
-    "UPDATE reports SET status = 'queued', attempts = 0, error = NULL, next_attempt_at = now() WHERE id = $1 AND status IN ('ready','failed')", [reportId]);
+    "UPDATE reports SET status = 'queued', attempts = 0, error = NULL, first_step = NULL, next_attempt_at = now() WHERE id = $1 AND status IN ('ready','failed')", [reportId]);
   if (!result.rowCount) throw new UserError("This report is already waiting or has been reviewed.", 409);
 }

@@ -98,7 +98,17 @@ const EXTRACT_REQUEST = "List every problem in this inspection report.";
 export const createReader = (): Reader => (config.ai.provider === "gemini" ? geminiReader() : claudeReader());
 
 export class GeminiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly quota: { daily: boolean; retrySeconds: number } = { daily: false, retrySeconds: 0 }) { super(message); }
+}
+
+interface GeminiFault { error?: { message?: string; details?: { retryDelay?: string; violations?: { quotaId?: string }[] }[] } }
+
+function geminiError(status: number, fault: GeminiFault | null): GeminiError {
+  const details = fault?.error?.details ?? [];
+  return new GeminiError(status, fault?.error?.message ?? `HTTP ${status}`, {
+    daily: details.some((d) => d.violations?.some((v) => /PerDay/i.test(v.quotaId ?? ""))),
+    retrySeconds: Math.ceil(Math.max(0, ...details.map((d) => parseFloat(d.retryDelay ?? "0") || 0))),
+  });
 }
 
 /** Gemini takes a subset of JSON Schema, which leaves out the bounds zod adds to whole numbers. */
@@ -131,8 +141,7 @@ export function geminiReader(apiKey = config.ai.key, send: typeof fetch = fetch)
       }),
     });
     if (!response.ok) {
-      const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-      throw new GeminiError(response.status, body?.error?.message ?? `HTTP ${response.status}`);
+      throw geminiError(response.status, await response.json().catch(() => null) as GeminiFault | null);
     }
     const reply = await response.json() as GeminiReply;
     const candidate = reply.candidates?.[0], reason = candidate?.finishReason;
@@ -202,7 +211,11 @@ function claudeReader(): Reader {
   };
 }
 
-export type Failure = { retry: boolean; countsAsAttempt: boolean; waitSeconds: number; message: string };
+export type Failure = {
+  retry: boolean; countsAsAttempt: boolean; waitSeconds: number; message: string;
+  /** The limit applies to every report, so the whole queue waits. */
+  pausesQueue?: boolean;
+};
 
 /** Decides whether a failed read is worth repeating, and what to tell the person. */
 export function classifyFailure(err: unknown, attempt: number): Failure {
@@ -214,7 +227,11 @@ export function classifyFailure(err: unknown, attempt: number): Failure {
     return { retry: true, countsAsAttempt: false, waitSeconds: 600, message: "The AI provider rejected the API key. Check it in the server settings. Trying again every 10 minutes." };
   }
   if (status === 429) {
-    return { retry: true, countsAsAttempt: false, waitSeconds: Math.max(backoff, 60), message: "The AI provider's rate, daily or spending limit was reached. Trying again shortly." };
+    if (err instanceof GeminiError && err.quota.daily) {
+      return { retry: true, countsAsAttempt: false, pausesQueue: true, waitSeconds: 3600, message: "Google's daily limit for this AI key is used up. This report keeps its place in line, and the app tries again every hour. The limit resets at midnight Pacific time." };
+    }
+    const asked = err instanceof GeminiError ? err.quota.retrySeconds : 0;
+    return { retry: true, countsAsAttempt: false, pausesQueue: true, waitSeconds: Math.min(Math.max(backoff, asked, 60), 3600), message: "The AI provider's limit was reached. This report keeps its place in line and is tried again in a few minutes." };
   }
   if (status === 400 || status === 404) {
     return { retry: false, countsAsAttempt: true, waitSeconds: 0, message: `The AI provider refused the request: ${(err as Error).message.slice(0, 300)}` };

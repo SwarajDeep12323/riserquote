@@ -78,7 +78,7 @@ export const ReportsPage = (p: { ctx: AppContext; reports: (Report & { pending: 
     {p.reports.length > 0 && <table>
       <thead><tr><th>Building</th><th>Inspected</th><th>Status</th><th>Findings</th><th class="num">Checking time</th></tr></thead>
       <tbody>{p.reports.map((r) => <tr>
-        <td><a href={`/app/reports/${r.id}`}>{r.building || r.filename}</a>{r.building && <small>{r.filename}</small>}</td>
+        <td><a href={`/app/reports/${r.id}`}>{r.building || r.filename}</a>{r.building && <small>{r.filename}</small>}{r.error && <small>{r.error}</small>}</td>
         <td>{showDate(r.inspection_date)}</td>
         <td><Pill tone={REPORT_STATUS[r.status][1]}>{REPORT_STATUS[r.status][0]}</Pill></td>
         <td>{r.total ? `${r.total}${r.pending ? `, ${r.pending} to decide` : ""}` : ""}</td>
