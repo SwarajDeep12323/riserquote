@@ -83,6 +83,11 @@ export async function createFirstOperator(): Promise<void> {
   const { OPERATOR_EMAIL, OPERATOR_PASSWORD } = process.env;
   if (!OPERATOR_EMAIL || !OPERATOR_PASSWORD) return;
   if (await one(pool, "SELECT 1 FROM users WHERE role = 'operator'")) return;
-  await createOperator(OPERATOR_EMAIL, "RiserQuote", OPERATOR_PASSWORD);
+  try {
+    await createOperator(OPERATOR_EMAIL, "RiserQuote", OPERATOR_PASSWORD);
+  } catch (err) {
+    if (err instanceof UserError) throw new Error(`OPERATOR_EMAIL or OPERATOR_PASSWORD can't be used. ${err.message} Change it in the server's environment settings.`);
+    throw err;
+  }
   console.log(`Created the operator login for ${OPERATOR_EMAIL}. Remove OPERATOR_PASSWORD from the environment now.`);
 }

@@ -10,16 +10,20 @@ function required(name: string): string {
 
 export type Provider = "gemini" | "claude";
 
+/** Takes the first key when several are listed, without the quotes or spaces that often come along when a key is pasted. */
+const firstKey = (value = "") => value.split(",")[0]!.replace(/["'\s]/g, "");
+
 /** Gemini reads reports when its key is set, otherwise Claude. */
 function aiSettings() {
-  const { GEMINI_API_KEY, ANTHROPIC_API_KEY } = process.env;
-  const provider: Provider = GEMINI_API_KEY || !ANTHROPIC_API_KEY ? "gemini" : "claude";
+  const gemini = firstKey(process.env.GEMINI_API_KEYS) || firstKey(process.env.GEMINI_API_KEY);
+  const claude = firstKey(process.env.ANTHROPIC_API_KEY);
+  const provider: Provider = gemini || !claude ? "gemini" : "claude";
   if (provider === "gemini" && process.env.AI_MODEL?.startsWith("claude")) {
     throw new Error("AI_MODEL names a Claude model, but reports are read by Gemini. Delete the AI_MODEL line from .env.");
   }
   return {
     provider,
-    key: GEMINI_API_KEY || ANTHROPIC_API_KEY || "",
+    key: gemini || claude,
     model: process.env.AI_MODEL || (provider === "gemini" ? "gemini-3.8-flash" : "claude-opus-5-6"),
     effort: (process.env.AI_EFFORT || "medium") as "low" | "medium" | "high",
     /** Google may keep and review what a free key sends, so until billing is on, only the demo company's reports are read. */

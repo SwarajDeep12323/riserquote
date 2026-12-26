@@ -7,7 +7,7 @@ import { readPdfPages } from "../pdf-text.ts";
 import { samplePath, samplePdf, SAMPLES } from "./samples.ts";
 
 // Reads the sample reports with the live AI and compares the result with the prepared answers. Costs nothing on a free Gemini key.
-if (!config.ai.key) throw new Error("Set GEMINI_API_KEY in .env first.");
+if (!config.ai.key) throw new Error("Set GEMINI_API_KEYS in .env first.");
 // Paid prices of the default models, December 2026. gemini-3.8-flash doubles on January 1, 2027, so this is the later price.
 const DOLLARS_PER_MILLION = config.ai.provider === "gemini" ? { input: 1.5, output: 7.5 } : { input: 4, output: 20 };
 console.log(`Reading ${SAMPLES.length} made-up reports with ${config.ai.model}. This takes a few minutes.`);

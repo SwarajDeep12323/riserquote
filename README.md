@@ -14,7 +14,7 @@ Needs [Node 22 or later](https://nodejs.org) and a Gemini key from [Google AI St
 
    ```
    DATABASE_URL=postgres://unused
-   GEMINI_API_KEY=your-key
+   GEMINI_API_KEYS=your-key
    ```
 
 2. In a terminal opened in this folder, run `npm ci`, then `npm run ai:check`.
@@ -31,7 +31,7 @@ You need a [Render](https://render.com) account connected to GitHub.
 
    | Name | What to enter |
    |---|---|
-   | `GEMINI_API_KEY` | Your Gemini key |
+   | `GEMINI_API_KEYS` | Your Gemini key |
    | `OPERATOR_EMAIL` | The email you will log in with |
    | `OPERATOR_PASSWORD` | At least 12 characters, not used anywhere else |
    | `CONTACT_EMAIL` | Shown on the public site. Leave it empty to hide it |
@@ -54,7 +54,7 @@ Do this before a real report arrives.
 3. **Domain.** In the service's **Settings**, under **Custom Domains**, add it and create the DNS records Render lists. Then set `BASE_URL` to `https://yourdomain.com`. **Until `BASE_URL` matches the address people use, every form there is refused.**
 4. **Promises.** Read `/data` on the site. It makes promises about your files, staff and suppliers in your name, so change anything that isn't true. Set `LEGAL_NAME` if your business has a registered name.
 
-To use Claude instead, leave `GEMINI_API_KEY` empty and set `ANTHROPIC_API_KEY`. The site's text follows the key.
+To use Claude instead, leave `GEMINI_API_KEYS` empty and set `ANTHROPIC_API_KEY`. The site's text follows the key.
 
 ## Serve a contractor
 
