@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CsvProblem, readPastQuotes, readPriceList, toCsv } from "../src/csv.ts";
 import { floridaDeadline, nextFollowup, parseDate, todayIn } from "../src/dates.ts";
 import { formatMoney, lineTotal, parseMoney, parseQty, parseTaxRate, quoteTotals } from "../src/money.ts";
-import { RateLimiter } from "../src/security.ts";
+import { RateLimiter, Slots } from "../src/security.ts";
 import { checkEvidence, quantityOnPage, samePlace, statesQuantity } from "../src/text.ts";
 
 test("money is parsed strictly and totalled in whole cents", () => {
@@ -22,7 +22,8 @@ test("money is parsed strictly and totalled in whole cents", () => {
 
 test("dates", () => {
   assert.equal(parseDate("3/9/26"), "2026-03-09");
-  assert.equal(parseDate("2026-02-30"), null);
+  for (const s of ["2026/03/09", "3-9-2026", "Mar 9, 2026", "9-Mar-26", "3/9/2026 0:00", "2026-03-09T00:00:00Z"]) assert.equal(parseDate(s), "2026-03-09", s);
+  for (const s of ["2026-02-30", "0000-01-01", "13/9/2026", "Foo 9, 2026", "soon"]) assert.equal(parseDate(s), null, s);
   assert.equal(todayIn("America/New_York", new Date("2026-12-27T03:00:00Z")), "2026-12-26");
   assert.deepEqual(nextFollowup("2026-12-26", [3]), { day: 7, due: "2027-01-02" });
   assert.equal(nextFollowup("2026-12-26", [3, 7, 14]), null);
@@ -76,14 +77,33 @@ test("buildings match across different spellings of an address", () => {
 });
 
 test("CSV imports accept common headings and report every bad line", () => {
-  assert.deepEqual(readPriceList('\uFEFFItem Name,Unit Price,UOM\n"Battery, 12V","$1,048.50",ea\n')[0],
+  assert.deepEqual(readPriceList('\uFEFFItem Name,Unit Price,UOM\n"Battery, 12V","$1,048.50",ea\n').list[0],
     { code: "", name: "Battery, 12V", unit: "ea", unit_price_cents: 104850, taxable: false, every_quote: false });
-  assert.throws(() => readPriceList("name,price\nA,free\nB,1\nC,\n"), (e) => e instanceof CsvProblem && e.problems.length === 2 && e.problems[0]!.startsWith("Line 2"));
-  assert.equal(readPriceList("name,rate,price\nA,10,25\n")[0]!.unit_price_cents, 2500, "the exact column name wins");
+  assert.throws(() => readPriceList("name,price\nA,free\nB,1\nGauge,\n"), (e) => e instanceof CsvProblem && e.problems.length === 2 && e.problems[0]!.startsWith("Line 2"));
+  assert.equal(readPriceList("name,rate,price\nA,10,25\n").list[0]!.unit_price_cents, 2500, "the exact column name wins");
   assert.throws(() => readPriceList("name,cost\nA,10\n"), /Missing column: price/);
   assert.throws(() => readPriceList("foo,bar\n1,2"), /Missing column: name, price/);
   assert.equal(readPastQuotes("Quote #,Date,Customer,Scope,Total\nQ1,3/9/2026,Inn,Fix,310\n")[0]!.amount_cents, 31000);
   assert.match(toCsv([["=1+1", 'say "hi"']]), /"'=1\+1","say ""hi"""/);
+});
+
+test("price lists and quote logs saved straight from Excel are understood", () => {
+  const messy = "ABC Fire Protection;;;\nPrices as of 1/1/2026;;;\nPart No;Description;List Price;UOM\n;SPRINKLER PARTS;;\nG1;Gauge;45,00;ea\n".replace("45,00", "45.00");
+  const { list, headings } = readPriceList(messy);
+  assert.deepEqual([list.length, headings, list[0]!.code, list[0]!.unit_price_cents], [1, 1, "G1", 4500]);
+  assert.equal(readPriceList("Item\tRate\nGauge\t45\n").list.length, 1);
+  assert.throws(() => readPriceList("ONLY\nHEADINGS\n"), CsvProblem);
+  const log = readPastQuotes("Quote log\nDate,Customer,Scope,Total\n\"Mar 9, 2026\",Inn,Fix,$ -\n,,,310\n");
+  assert.deepEqual(log.map((q) => [q.quote_date, q.amount_cents]), [["2026-03-09", null]]);
+});
+
+test("a rush of work is queued, then refused politely", async () => {
+  const slots = new Slots(1, 2), order: number[] = [];
+  const work = [1, 2, 3, 4].map((n) => slots.run(async () => { await new Promise((r) => setTimeout(r, 5)); order.push(n); if (n === 1) throw new Error("one failed"); }));
+  const results = await Promise.allSettled(work);
+  assert.deepEqual([order, results.map((r) => r.status)], [[1, 2, 3], ["rejected", "fulfilled", "fulfilled", "rejected"]]);
+  assert.match(String((results[3] as PromiseRejectedResult).reason), /very busy/);
+  assert.equal(await slots.run(async () => "free again"), "free again");
 });
 
 test("rate limiter blocks after the limit and recovers", () => {

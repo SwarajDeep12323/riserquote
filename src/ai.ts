@@ -124,13 +124,28 @@ interface GeminiReply {
   modelVersion?: string;
 }
 
+const PDF_HERE = "the-pdf-goes-here";
+
+/** Writes the PDF's base64 straight into the request. Building it as text would need several copies of a large file. */
+function requestBody(request: object, pdf?: Buffer): string | Uint8Array<ArrayBuffer> {
+  const json = JSON.stringify(request);
+  if (!pdf) return json;
+  const [head, tail] = json.split(PDF_HERE).map((s) => Buffer.from(s)) as [Buffer, Buffer];
+  const body = new Uint8Array(head.length + Math.ceil(pdf.length / 3) * 4 + tail.length);
+  const out = Buffer.from(body.buffer);
+  let at = head.copy(out);
+  for (let i = 0; i < pdf.length; i += 768 * 1024) at += out.write(pdf.toString("base64", i, i + 768 * 1024), at, "latin1");
+  tail.copy(out, at);
+  return body;
+}
+
 export function geminiReader(apiKey = config.ai.key, send: typeof fetch = fetch): Reader {
-  async function ask<T>(schema: z.ZodType<T>, system: string, parts: object[]): Promise<{ data: T; usage: Usage }> {
+  async function ask<T>(schema: z.ZodType<T>, system: string, parts: object[], pdf?: Buffer): Promise<{ data: T; usage: Usage }> {
     const response = await send(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.ai.model)}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       signal: AbortSignal.timeout(280_000),
-      body: JSON.stringify({
+      body: requestBody({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts }],
         generationConfig: {
@@ -138,7 +153,7 @@ export function geminiReader(apiKey = config.ai.key, send: typeof fetch = fetch)
           thinkingConfig: { thinkingLevel: config.ai.effort.toUpperCase() },
           responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: geminiSchema(schema) } },
         },
-      }),
+      }, pdf),
     });
     if (!response.ok) {
       throw geminiError(response.status, await response.json().catch(() => null) as GeminiFault | null);
@@ -162,9 +177,9 @@ export function geminiReader(apiKey = config.ai.key, send: typeof fetch = fetch)
 
   return {
     extract: (pdf) => ask(Extraction, EXTRACT_PROMPT, [
-      { inlineData: { mimeType: "application/pdf", data: pdf.toString("base64") } },
+      { inlineData: { mimeType: "application/pdf", data: PDF_HERE } },
       { text: EXTRACT_REQUEST },
-    ]),
+    ], pdf),
     match: (input) => ask(Matching, MATCH_PROMPT, [{ text: JSON.stringify(input) }]),
   };
 }

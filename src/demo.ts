@@ -16,7 +16,7 @@ export async function createDemo(findings: "live" | "prepared"): Promise<void> {
      ('Sample Fire Protection Co.', E'200 Example Avenue\\nTampa, FL 33602', '(555) 010-0142', 'office@example.com', 'SAMPLE-0000', true, 'pilot', 7000,
       'Payment is due 30 days after the work is finished. Work outside this scope is quoted separately.') RETURNING id`);
   const orgId = org!.id;
-  const prices = readPriceList(await readFile(samplePath("price-list.csv"), "utf8"));
+  const { list: prices } = readPriceList(await readFile(samplePath("price-list.csv"), "utf8"));
   const quotes = readPastQuotes(await readFile(samplePath("quote-log.csv"), "utf8"));
   await withOrg(orgId, (db) => importPrices(db, orgId, SYSTEM_ACTOR, prices));
   await withOrg(orgId, (db) => importPastQuotes(db, orgId, SYSTEM_ACTOR, quotes));

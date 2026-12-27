@@ -1,5 +1,6 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createDeflate, deflateSync } from "node:zlib";
@@ -13,6 +14,7 @@ import { createApp } from "../src/app.tsx";
 import { SYSTEM_ACTOR } from "../src/audit.ts";
 import { assertIsolationEnforced, migrate, one, pool, rows, withOrg, withSystem } from "../src/db.ts";
 import { preparedReader, samplePath, samplePdf, SAMPLES } from "../src/cli/samples.ts";
+import { readPdfPages } from "../src/pdf-text.ts";
 import { addReport, processNextReport } from "../src/reports.ts";
 
 const ORIGIN = "http://localhost:3000";
@@ -376,7 +378,7 @@ test("Gemini is asked with the PDF and a schema it supports, and its answer is c
   const { data, usage } = await reader(answer(JSON.stringify(report))).extract(Buffer.from("pdf"));
   assert.deepEqual([data, usage], [report, { model: "gemini-x", input: 10, output: 12 }]);
   assert.ok(!sent!.url.includes("test-key"), "a key in the address would end up in logs");
-  const body = JSON.parse(sent!.init.body as string);
+  const body = JSON.parse(Buffer.from(sent!.init.body as Uint8Array).toString());
   assert.equal(body.contents[0].parts[0].inlineData.data, Buffer.from("pdf").toString("base64"));
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
 
@@ -510,6 +512,75 @@ async function pdfBomb(megabytes: number): Promise<Buffer> {
   const data = Buffer.concat(parts);
   return Buffer.concat([Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Contents 4 0 R>>endobj\n4 0 obj<</Length ${data.length}/Filter/FlateDecode>>stream\n`), data, Buffer.from("\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF")]);
 }
+
+test("a report comes back byte for byte, and one that is too large is refused", async () => {
+  const doc = new PDFDocument(), parts: Buffer[] = [];
+  doc.on("data", (d) => parts.push(d));
+  doc.text("a large report with enough words on it");
+  doc.file(randomBytes(7 * 1024 * 1024), { name: "photos.bin" });
+  doc.end();
+  await once(doc, "end");
+  const big = Buffer.concat(parts);
+  const id = await addReport(orgA, SYSTEM_ACTOR, "big.pdf", big);
+  const file = await alice.get(`/app/reports/${id}/file`);
+  assert.equal(file.headers.get("content-length"), String(big.length));
+  assert.ok(big.equals(Buffer.from(await file.arrayBuffer())));
+  const res = await alice.post("/app/reports", { file: new File([new Uint8Array(22 * 1024 * 1024)], "huge.pdf") }, { accept: "application/json" });
+  assert.deepEqual([res.status, (await res.json()).error], [413, "Use a file under 20 MB."]);
+});
+
+test("answers typed into a fillable form are read with the page", async () => {
+  const doc = new PDFDocument(), parts: Buffer[] = [];
+  doc.on("data", (d) => parts.push(d));
+  doc.font("Helvetica").text("Comments on the riser", 72, 72);
+  doc.initForm();
+  doc.formText("comments", 72, 100, 400, 20, { value: "Replace both gauges, qty 2" });
+  doc.end();
+  await once(doc, "end");
+  const [page] = await readPdfPages(Buffer.concat(parts));
+  assert.match(page!, /Comments on the riser[\s\S]*Replace both gauges, qty 2/);
+});
+
+test("a stopped file never answers for the next one", async () => {
+  const [bomb, next] = await Promise.allSettled([readPdfPages(await pdfBomb(700)), readPdfPages(await pdfWith("only my own words"))]);
+  assert.equal(bomb.status, "rejected");
+  assert.match((next as PromiseFulfilledResult<string[]>).value.join(), /^only my own words/);
+});
+
+test("an Excel workbook, an incomplete form and an unknown plan get a plain answer", async () => {
+  const workbook = await alice.post("/app/prices/import", { file: new File(["PK\x03\x04rest"], "prices.xlsx") });
+  assert.equal(workbook.status, 400);
+  assert.match(await workbook.text(), /This is an Excel workbook/);
+  const broken = await app.request("/login", { method: "POST", body: "abcde", headers: { origin: ORIGIN, "content-type": "multipart/form-data; boundary=x" } });
+  assert.equal(broken.status, 400);
+  assert.equal((await founder.post(`/operator/orgs/${orgB}/plan`, { plan: "toString" })).status, 400);
+});
+
+test("someone who leaves a contractor can be removed", async () => {
+  const leaver = new Browser(), email = "leaver@example.com";
+  const page = await (await founder.post(`/operator/orgs/${orgB}/users`, { name: "Leaver", email })).text();
+  location(await leaver.post(/\/set-password\/[\w-]{43}/.exec(page)![0], { password: "a long enough password" }));
+  assert.equal((await leaver.get("/app")).status, 200);
+  const { id } = (await one<{ id: string }>(pool, "SELECT id FROM users WHERE email = $1", [email]))!;
+  assert.equal((await bob.post(`/operator/users/${id}/remove`)).status, 404, "only the operator can");
+  location(await founder.post(`/operator/users/${id}/remove`));
+  assert.equal(location(await leaver.get("/app")), "/login");
+  assert.equal((await leaver.post("/login", { email, password: "a long enough password" })).status, 401);
+  const operator = await one<{ id: string }>(pool, "SELECT id FROM users WHERE role = 'operator'");
+  assert.equal((await founder.post(`/operator/users/${operator!.id}/remove`)).status, 404, "an operator cannot be removed this way");
+});
+
+test("a dropped database connection fails one request, not the app", async () => {
+  const cut = pool.connect().then(async (client) => {
+    try {
+      await client.query("SELECT pg_terminate_backend(pg_backend_pid())");
+    } finally {
+      client.release(true);
+    }
+  });
+  await assert.rejects(cut);
+  assert.equal((await alice.get("/app")).status, 200);
+});
 
 test("text from reports is shown as text, never as markup", async () => {
   const id = await addReport(orgA, SYSTEM_ACTOR, '"><script>alert(1)</script>.pdf', await pdfWith("a page with enough words on it to read"));

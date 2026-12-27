@@ -5,7 +5,9 @@ import { config } from "./config.ts";
 pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v); // keep calendar dates as YYYY-MM-DD
 pg.types.setTypeParser(pg.types.builtins.INT8, Number); // money columns are capped well below 2^53
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10, connectionTimeoutMillis: 30_000 });
+// A connection lost while in use also fails the query on it. Without a listener here, Node would stop the whole app.
+pool.on("connect", (client) => client.on("error", () => {}));
 pool.on("error", (err) => console.error("database connection lost:", err.message));
 
 export type Db = pg.ClientBase;

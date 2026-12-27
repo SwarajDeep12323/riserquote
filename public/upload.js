@@ -11,7 +11,7 @@ async function send(file, row) {
   try {
     const response = await fetch(form.action, { method: "POST", body, headers: { Accept: "application/json" } });
     const result = await response.json().catch(() => ({}));
-    finish(row, response.ok ? `${file.name}: uploaded` : `${file.name}: ${result.error ?? "not uploaded"}`, response.ok);
+    finish(row, result.ok ? `${file.name}: uploaded` : `${file.name}: ${result.error ?? "RiserQuote didn't answer properly. Wait a minute and try this file again."}`, result.ok);
   } catch {
     finish(row, `${file.name}: the connection dropped. Try this file again.`, false);
   }

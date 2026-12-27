@@ -9,13 +9,17 @@ export const todayIn = (timeZone: string, now = new Date()) => new Intl.DateTime
 export const showDate = (date: string | null) =>
   date ? new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "";
 
-/** Accepts 2026-03-09 and US-style 3/9/2026 or 3/9/26. Returns null for anything that is not a real date. */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const month = (name: string) => String(MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1);
+
+/** Accepts 2026-03-09, US-style 3/9/2026 or 3-9-26, Mar 9, 2026 and 9-Mar-26, with or without a time. Returns null for anything that is not a real date. */
 export function parseDate(input: string): string | null {
-  const s = input.trim();
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(s);
-  const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : [];
-  if (!y || !m || !d) return null;
+  const s = input.trim().replace(/[ T]\d{1,2}:\d{2}.*$/, "");
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s);
+  const us = /^(\d{1,2})([-/])(\d{1,2})\2(\d{4}|\d{2})$/.exec(s);
+  const named = /^([a-z]{3,9})\.? (\d{1,2}),? (\d{4})$/i.exec(s), short = /^(\d{1,2})[- ]([a-z]{3,9})[- ](\d{4}|\d{2})$/i.exec(s);
+  const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : us ? [us[4], us[1], us[3]] : named ? [named[3], month(named[1]!), named[2]] : short ? [short[3], month(short[2]!), short[1]] : [];
+  if (!y || !m || !d || (y.length === 4 && (y < "1900" || y > "2199"))) return null;
   const date = `${y.length === 2 ? `20${y}` : y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
   const parsed = new Date(`${date}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date) ? date : null;

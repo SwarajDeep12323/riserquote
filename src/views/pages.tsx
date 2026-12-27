@@ -154,7 +154,6 @@ export const QuotePage = (p: { ctx: AppContext; quote: Quote; lines: QuoteLine[]
         </div>
         {q.approval_note && <p class="muted">Approval recorded: {q.approval_note}</p>}
       </section>
-      <script type="module" src="/static/page.js" />
     </App>
   );
 };
@@ -274,7 +273,9 @@ export const OperatorPage = (p: {
       <details><summary>Manage</summary>
         <form method="post" action={`/operator/orgs/${o.id}/plan`} class="upload-row"><label>Plan<select name="plan">{Object.entries(PLAN_LABELS).map(([v, l]) => <option value={v} selected={v === o.plan}>{l}</option>)}</select></label><button>Save plan</button></form>
         <form method="post" action={`/operator/orgs/${o.id}/users`} class="upload-row"><label>Name<input name="name" required /></label><label>Email<input type="email" name="email" required /></label><button>Create login</button></form>
-        {p.users.filter((u) => u.org_id === o.id).map((u) => <form method="post" action={`/operator/users/${u.id}/link`} class="upload-row"><span>{u.name}, {u.email}{!u.active && " (no password yet)"}</span><button>New password link</button></form>)}
+        {p.users.filter((u) => u.org_id === o.id).map((u) => <div class="upload-row"><span>{u.name}, {u.email}{!u.active && " (no password yet)"}</span>
+          <form method="post" action={`/operator/users/${u.id}/link`}><button>New password link</button></form>
+          <form method="post" action={`/operator/users/${u.id}/remove`} data-confirm={`Remove ${u.name}'s login?`}><button class="link danger">Remove login</button></form></div>)}
         <form method="post" action={`/operator/orgs/${o.id}/delete`} class="upload-row"><label>To delete all of this contractor's data, type its name<input name="confirm" autocomplete="off" required /></label><button class="link danger">Delete forever</button></form>
       </details>
     </section>)}
@@ -284,6 +285,5 @@ export const OperatorPage = (p: {
       <td>{l.created_at.toLocaleString("en-US", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}<small>India time</small></td><td>{l.company}<small>{l.state}</small></td><td>{l.name}<small>{l.email} {l.phone}</small></td>
       <td>{l.reports_per_month && `${l.reports_per_month} reports a month. `}{l.message}</td><td><form method="post" action={`/operator/leads/${l.id}/done`}><button>Done</button></form></td>
     </tr>)}</tbody></table> : <p class="muted">No open requests.</p>}
-    <script type="module" src="/static/page.js" />
   </App>
 );

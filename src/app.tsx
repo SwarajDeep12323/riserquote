@@ -1,5 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import type { HttpBindings } from "@hono/node-server";
 import { type Context, Hono } from "hono";
@@ -20,14 +24,14 @@ import { addPrice, importPastQuotes, importPrices, listPrices } from "./prices.t
 import { checkLogo } from "./logo.ts";
 import { quotePdf } from "./quote-pdf.ts";
 import * as quotes from "./quotes.ts";
-import { addReport, readAgain, REPORT_COLUMNS, type Report, stateCode } from "./reports.ts";
-import { RateLimiter } from "./security.ts";
+import { addReport, fileChunks, readAgain, REPORT_COLUMNS, type Report, stateCode } from "./reports.ts";
+import { RateLimiter, Slots } from "./security.ts";
 import { DataPage, Landing } from "./views/landing.tsx";
 import { type AppContext, ChangePasswordPage, LoginPage, MessagePage, PageOrg, PasswordPage } from "./views/layout.tsx";
 import { BacklogPage, type Deadline, HistoryPage, OperatorPage, type OperatorOrg, PLAN_LABELS, PricesPage, QueuePage, QuotePage, ReportsPage, SettingsPage } from "./views/pages.tsx";
 import { FindingCard, Workbench } from "./views/workbench.tsx";
 
-type Env = { Bindings: Partial<HttpBindings>; Variables: { session: accounts.Session; org: quotes.Org; actor: Actor } };
+type Env = { Bindings: Partial<HttpBindings>; Variables: { upload: FormData; session: accounts.Session; org: quotes.Org; actor: Actor } };
 type Ctx = Context<Env>;
 
 const COOKIE = config.secureCookies ? "__Host-session" : "session";
@@ -36,11 +40,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Shown after a redirect. The address carries only the key, so a crafted link cannot put words on the page. */
 const NOTICES: Record<string, string> = {
-  prices: "Price list saved.", history: "Quote log saved.", settings: "Settings saved.", saved: "Saved.", quoted: "Draft ready. Check it, then ask for approval.",
+  prices: "Price list saved.", headings: "Price list saved. Rows with only a name were taken as headings and left out.", removed: "Login removed. That person is logged out everywhere.", history: "Quote log saved.", settings: "Settings saved.", saved: "Saved.", quoted: "Draft ready. Check it, then ask for approval.",
   approved: "Approved. Nothing has been sent yet.", moved: "Status updated.", finished: "Review finished.", deleted: "Deleted.", added: "Added.", password: "Password changed. Every other device was logged out.", again: "The report will be read again.",
 };
 
-const html = (c: Ctx, page: Child, status: 200 | 400 | 401 | 404 | 409 | 413 | 429 | 500 = 200) => c.html(<>{raw("<!DOCTYPE html>")}{page}</>, status);
+const html = (c: Ctx, page: Child, status: 200 | 400 | 401 | 404 | 409 | 413 | 429 | 500 | 503 = 200) => c.html(<>{raw("<!DOCTYPE html>")}{page}</>, status);
 
 export function createApp() {
   const app = new Hono<Env>();
@@ -71,7 +75,7 @@ export function createApp() {
   });
 
   const tooBig = (c: Context) => html(c as Ctx, <MessagePage title="File too large" message="Use a file under 20 MB." />, 413) as Response;
-  const tiny = bodyLimit({ maxSize: 64 * 1024, onError: tooBig }), small = bodyLimit({ maxSize: 6 * MB, onError: tooBig }), large = bodyLimit({ maxSize: MAX_PDF_BYTES + MB, onError: tooBig });
+  const tiny = bodyLimit({ maxSize: 64 * 1024, onError: tooBig }), small = bodyLimit({ maxSize: 6 * MB, onError: tooBig });
   // Anything bigger than a short form is read only after the login check below.
   app.use((c, next) => (c.req.path === "/app" || c.req.path.startsWith("/app/") ? next() : tiny(c, next)));
 
@@ -80,6 +84,7 @@ export function createApp() {
       if (c.req.header("accept") === "application/json") return c.json({ error: err.message }, err.status);
       return html(c, <MessagePage title={err.status === 404 ? "Not found" : "That didn't work"} message={err.message} back={c.req.path.startsWith("/app") || c.req.path.startsWith("/operator") ? "/app" : undefined} />, err.status);
     }
+    if (err instanceof TypeError && /parse body/i.test(err.message)) return html(c, <MessagePage title="That didn't work" message="The form didn't arrive complete. Go back and try again." />, 400);
     console.error(`${c.req.method} ${routePath(c, -1)}:`, err); // the pattern, because a path can hold a password link
     return html(c, <MessagePage title="Something went wrong" message="The error has been logged. Try again in a minute." />, 500);
   });
@@ -121,7 +126,13 @@ export function createApp() {
     const f = await form(c);
     const email = f("email", 300).toLowerCase(), pair = `${email}|${clientIp(c)}`;
     if (!loginByPair.allow(pair) || !loginByIp.allow(clientIp(c))) return html(c, <LoginPage email={email} error="Too many attempts. Wait 15 minutes and try again." />, 429);
-    const token = await accounts.logIn(email, f("password", 1000, false));
+    let token: string | null;
+    try {
+      token = await accounts.logIn(email, f("password", 1000, false));
+    } catch (err) {
+      if (err instanceof UserError) return html(c, <LoginPage email={email} error={err.message} />, err.status);
+      throw err;
+    }
     if (!token) return html(c, <LoginPage email={email} error="That email and password don't match." />, 401);
     loginByPair.clear(pair);
     return signIn(c, token);
@@ -182,8 +193,24 @@ export function createApp() {
     }
     await next();
   });
-  const uploads = new Slots(2);
-  app.use("/app/*", (c, next) => (c.req.path === "/app/reports" ? uploads.run(() => large(c, next)) : small(c, next)) as Promise<void>);
+  // A phone on a slow connection can take minutes to send a scan, so each upload goes to disk first and only then waits for its turn in memory.
+  const uploads = new Slots(1);
+  app.use("/app/*", async (c, next) => {
+    if (c.req.path !== "/app/reports" || c.req.method !== "POST") return small(c, next);
+    const saved = await saveBody(c, MAX_PDF_BYTES + MB);
+    if (!saved) {
+      if (c.req.header("accept") === "application/json") return c.json({ error: "Use a file under 20 MB." }, 413);
+      return tooBig(c);
+    }
+    try {
+      await uploads.run(async () => {
+        c.set("upload", await new Response(await readFile(saved.path), { headers: { "Content-Type": c.req.header("content-type") ?? "" } }).formData());
+        await next();
+      });
+    } finally {
+      await saved.remove();
+    }
+  });
 
   const requireOperator = async (c: Ctx, next: () => Promise<void>) => {
     if (c.get("session").role !== "operator") throw new UserError("This page doesn't exist.", 404);
@@ -256,8 +283,7 @@ export function createApp() {
   app.get("/app/reports", (c) => reportsPage(c));
 
   app.post("/app/reports", async (c) => {
-    const files = (await c.req.parseBody({ all: true })).file;
-    const list = (Array.isArray(files) ? files : [files]).filter((f): f is File => f instanceof File && f.size > 0);
+    const list = c.get("upload").getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
     const wantsJson = c.req.header("accept") === "application/json";
     try {
       if (!list.length) throw new UserError("Choose at least one PDF.");
@@ -299,9 +325,10 @@ export function createApp() {
 
   app.get("/app/reports/:id/file", async (c) => {
     const id = uuid(c);
-    const file = await inOrg(c, (db) => one<{ bytes: Buffer }>(db, "SELECT bytes FROM report_files WHERE report_id = $1", [id]));
+    const file = await inOrg(c, (db) => one<{ size: number }>(db, "SELECT octet_length(bytes) AS size FROM report_files WHERE report_id = $1", [id]));
     if (!file) throw new UserError("That report was not found.", 404);
-    return c.body(new Uint8Array(file.bytes), 200, { "Content-Type": "application/pdf", "Content-Disposition": "inline; filename=report.pdf", "Cache-Control": "private, no-store" });
+    const stream = Readable.toWeb(Readable.from(fileChunks(c.get("org").id, id), { objectMode: false, highWaterMark: 1 })) as ReadableStream<Uint8Array>;
+    return c.body(stream, 200, { "Content-Type": "application/pdf", "Content-Length": String(file.size), "Content-Disposition": "inline; filename=report.pdf", "Cache-Control": "private, no-store" });
   });
 
   app.post("/app/reports/:id/details", async (c) => {
@@ -434,27 +461,28 @@ export function createApp() {
   const pricesPage = async (c: Ctx, problems?: string[]) => html(c, <PricesPage ctx={view(c)} prices={await inOrg(c, listPrices)} problems={problems} notice={notice(c)} />, problems ? 400 : 200);
   const historyPage = async (c: Ctx, problems?: string[]) => html(c, <HistoryPage ctx={view(c)} problems={problems} notice={notice(c)}
     quotes={await inOrg(c, (db) => rows(db, "SELECT quote_ref, quote_date, building, address, description, amount_cents, quote_id FROM past_quotes ORDER BY quote_date DESC NULLS LAST, quote_ref LIMIT 2000"))} />, problems ? 400 : 200);
-  const importing = async (c: Ctx, back: string, page: typeof pricesPage, save: (text: string) => Promise<void>) => {
+  const importing = async (c: Ctx, page: typeof pricesPage, save: (text: string) => Promise<string>) => {
     const { file } = await c.req.parseBody();
     try {
       if (!(file instanceof File) || !file.size) throw new UserError("Choose a CSV file.");
-      await save(decodeCsv(await file.arrayBuffer()));
+      return c.redirect(await save(decodeCsv(await file.arrayBuffer())), 303);
     } catch (err) {
       if (err instanceof CsvProblem) return page(c, err.problems);
       if (err instanceof UserError) return page(c, [err.message]);
       throw err;
     }
-    return c.redirect(back, 303);
   };
   app.get("/app/prices", (c) => pricesPage(c));
   app.get("/app/history", (c) => historyPage(c));
-  app.post("/app/prices/import", (c) => importing(c, "/app/prices?ok=prices", pricesPage, async (text) => {
-    const list = readPriceList(text);
+  app.post("/app/prices/import", (c) => importing(c, pricesPage, async (text) => {
+    const { list, headings } = readPriceList(text);
     await inOrg(c, (db, orgId, actor) => importPrices(db, orgId, actor, list));
+    return `/app/prices?ok=${headings ? "headings" : "prices"}`;
   }));
-  app.post("/app/history/import", (c) => importing(c, "/app/history?ok=history", historyPage, async (text) => {
+  app.post("/app/history/import", (c) => importing(c, historyPage, async (text) => {
     const list = readPastQuotes(text);
     await inOrg(c, (db, orgId, actor) => importPastQuotes(db, orgId, actor, list));
+    return "/app/history?ok=history";
   }));
   app.post("/app/prices", async (c) => {
     const f = await form(c);
@@ -537,7 +565,7 @@ export function createApp() {
   });
   app.post("/operator/orgs/:id/plan", (c) => operatorTry(c, async () => {
     const plan = (await form(c))("plan", 20);
-    if (!(plan in PLAN_LABELS)) throw new UserError("Choose a plan.");
+    if (!Object.hasOwn(PLAN_LABELS, plan)) throw new UserError("Choose a plan.");
     await pool.query("UPDATE orgs SET plan = $2 WHERE id = $1", [uuid(c), plan]);
     return c.redirect("/operator?ok=saved", 303);
   }));
@@ -550,6 +578,10 @@ export function createApp() {
     const user = await one<{ id: string; email: string }>(pool, "SELECT id, email FROM users WHERE id = $1 AND role = 'contractor'", [uuid(c)]);
     if (!user) throw new UserError("That user was not found.", 404);
     return operatorPage(c, { link: { email: user.email, url: `${config.origin}/set-password/${await accounts.passwordLink(user.id)}` } });
+  });
+  app.post("/operator/users/:id/remove", async (c) => {
+    await accounts.removeContractorUser(uuid(c), c.get("actor"));
+    return c.redirect("/operator?ok=removed", 303);
   });
   app.post("/operator/orgs/:id/delete", (c) => operatorTry(c, async () => {
     const confirm = (await form(c))("confirm", 200);
@@ -576,20 +608,21 @@ function uuid(c: Ctx): string {
 /** Browsers send line breaks as CRLF, and Postgres cannot store NUL. */
 const plain = (value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "").replaceAll("\r\n", "\n") : "");
 
-/** Limits how many large requests are held in memory at once. The rest wait before their body is read. */
-class Slots {
-  private waiting: (() => void)[] = [];
-  constructor(private free: number) {}
-  async run<T>(job: () => Promise<T>): Promise<T> {
-    if (this.free > 0) this.free--;
-    else await new Promise<void>((go) => this.waiting.push(go));
-    try {
-      return await job();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.free++;
-    }
+/** Writes a request's body to a temporary file, or returns null once it passes the limit. */
+async function saveBody(c: Ctx, limit: number) {
+  if (Number(c.req.header("content-length") ?? 0) > limit) return null;
+  const dir = await mkdtemp(join(tmpdir(), "upload-")), path = join(dir, "body");
+  const remove = () => rm(dir, { recursive: true, force: true });
+  let size = 0;
+  const count = new Transform({ transform(chunk: Buffer, _encoding, done) { size += chunk.length; done(size > limit ? new Error("too large") : null, chunk); } });
+  try {
+    if (c.req.raw.body) await pipeline(Readable.fromWeb(c.req.raw.body as never), count, createWriteStream(path));
+    else await writeFile(path, "");
+    return { path, remove };
+  } catch (err) {
+    await remove();
+    if (size > limit) return null;
+    throw err;
   }
 }
 
@@ -617,6 +650,9 @@ const clientIp = (c: Ctx) => (config.trustedIpHeader && c.req.header(config.trus
 
 /** Excel on Windows often saves CSV as Windows-1252 rather than UTF-8. */
 function decodeCsv(bytes: ArrayBuffer): string {
+  const start = Buffer.from(bytes).subarray(0, 4).toString("latin1");
+  if (start === "PK\x03\x04" || start === "\xd0\xcf\x11\xe0") throw new UserError("This is an Excel workbook. Open it in Excel, choose File, Save As, pick CSV, and upload the new file.");
+  if (start.startsWith("\xff\xfe")) return new TextDecoder("utf-16le").decode(bytes).replaceAll("\0", "");
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replaceAll("\0", "");
   } catch {

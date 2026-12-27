@@ -12,7 +12,7 @@ const squash = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, ""
 
 // ---- Report page ----
 
-let zoom = 1, pageNo = 0, evidence = "", drawing = 0, task;
+let zoom = 1, turned = 0, pageNo = 0, evidence = "", drawing = 0, task;
 const pdf = pdfjs.getDocument({ url: bench.dataset.pdf, wasmUrl: "/static/pdfjs/wasm/", cMapUrl: "/static/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/static/pdfjs/standard_fonts/" }).promise;
 pdf.catch(() => { viewBox.textContent = "This page could not be shown here. Use Open PDF instead."; });
 
@@ -22,8 +22,9 @@ async function show(number, quote = "") {
   evidence = quote;
   const turn = ++drawing;
   const page = await doc.getPage(pageNo);
-  const base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: ((viewBox.clientWidth - 24) / base.width) * zoom });
+  const rotation = (page.rotate + turned) % 360;
+  const base = page.getViewport({ scale: 1, rotation });
+  const viewport = page.getViewport({ scale: ((viewBox.clientWidth - 24) / base.width) * zoom, rotation });
   if (turn !== drawing) return;
   task?.cancel();
   const ratio = window.devicePixelRatio || 1;
@@ -51,7 +52,7 @@ async function highlight(page, viewport, quote) {
   });
   const wanted = squash(quote);
   const at = wanted.length < 4 ? -1 : text.indexOf(wanted);
-  if (at < 0) return;
+  if (at < 0) return highlightField(page, viewport, wanted);
   let first;
   for (const { item, start, end } of runs) {
     if (end <= at || start >= at + wanted.length) continue;
@@ -68,6 +69,17 @@ async function highlight(page, viewport, quote) {
   if (first) viewBox.scrollTo({ top: first.offsetTop - viewBox.clientHeight / 3 });
 }
 
+/** Answers typed into a fillable form are not part of the page's text. */
+async function highlightField(page, viewport, wanted) {
+  const field = (await page.getAnnotations()).find((a) => typeof a.fieldValue === "string" && squash(a.fieldValue).length > 3 && (wanted.includes(squash(a.fieldValue)) || squash(a.fieldValue).includes(wanted)));
+  if (!field || wanted.length < 4) return;
+  const [x1, y1, x2, y2] = [...viewport.convertToViewportPoint(field.rect[0], field.rect[1]), ...viewport.convertToViewportPoint(field.rect[2], field.rect[3])];
+  const mark = document.createElement("i");
+  Object.assign(mark.style, { left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` });
+  marks.append(mark);
+  viewBox.scrollTo({ top: mark.offsetTop - viewBox.clientHeight / 3 });
+}
+
 const redraw = () => show(pageNo || 1, evidence);
 const turnTo = (number) => {
   const card = active();
@@ -76,6 +88,7 @@ const turnTo = (number) => {
 document.getElementById("prev").onclick = () => turnTo(pageNo - 1);
 document.getElementById("next").onclick = () => turnTo(pageNo + 1);
 document.getElementById("zoom-in").onclick = () => { zoom = Math.min(zoom * 1.25, 4); redraw(); };
+document.getElementById("turn").onclick = () => { turned = (turned + 90) % 360; redraw(); };
 document.getElementById("zoom-out").onclick = () => { zoom = Math.max(zoom / 1.25, 0.5); redraw(); };
 let resizing;
 addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(redraw, 200); });
@@ -120,7 +133,8 @@ async function send(form, action) {
   form.querySelector(".error")?.remove();
   try {
     const response = await fetch(form.getAttribute("action"), { method: "POST", body, headers: { Accept: "application/json" } });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({ error: "RiserQuote didn't answer properly, so this was not saved. Wait a minute and try again." }));
+    if (response.ok && !result.html) throw new Error(result.error);
     if (!response.ok) throw new Error(result.error);
     const holder = document.createElement("template");
     holder.innerHTML = result.html; // rendered and escaped by our own server

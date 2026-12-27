@@ -1,10 +1,32 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { UserError } from "./audit.ts";
 
 const OPTIONS: ScryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
 
-const derive = (password: string, salt: Buffer) =>
+/** Lets a few jobs run at once. The rest wait their turn, or are refused when the line is too long. */
+export class Slots {
+  private waiting: (() => void)[] = [];
+  constructor(private free: number, private maxWaiting = Infinity) {}
+  async run<T>(job: () => Promise<T>): Promise<T> {
+    if (this.free > 0) this.free--;
+    else if (this.waiting.length >= this.maxWaiting) throw new UserError("RiserQuote is very busy right now. Wait a minute and try again.", 503);
+    else await new Promise<void>((go) => this.waiting.push(go));
+    try {
+      return await job();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.free++;
+    }
+  }
+}
+
+// Checking a password is slow on purpose. One at a time keeps a rush of logins from stalling everyone else.
+const passwordWork = new Slots(1, 8);
+
+const derive = (password: string, salt: Buffer) => passwordWork.run(() =>
   new Promise<Buffer>((resolve, reject) =>
-    scrypt(password.normalize("NFKC"), salt, 32, OPTIONS, (err, key) => (err ? reject(err) : resolve(key))));
+    scrypt(password.normalize("NFKC"), salt, 32, OPTIONS, (err, key) => (err ? reject(err) : resolve(key)))));
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

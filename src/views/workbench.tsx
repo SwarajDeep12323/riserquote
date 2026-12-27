@@ -128,6 +128,7 @@ export const Workbench = (p: {
             <button type="button" id="next" aria-label="Next page">›</button>
             <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
             <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="turn" aria-label="Turn the page">Turn</button>
             <a href={`/app/reports/${report.id}/file`} target="_blank">Open PDF</a>
           </div>
           <div id="page-view"><div id="page-sheet"><canvas id="page-canvas" /><div id="page-marks" /></div></div>

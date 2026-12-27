@@ -42,6 +42,26 @@ async function assertMayRead(orgId: string): Promise<void> {
   if (!org?.is_demo) throw new UserError(DEMO_ONLY_MESSAGE, 409);
 }
 
+const CHUNK = 3 * 1024 * 1024; // a multiple of three, so its base64 has no padding
+
+/** Reads a stored PDF a piece at a time. Fetching it whole takes several times its size in memory. */
+export async function* fileChunks(orgId: string, reportId: string): AsyncGenerator<Buffer> {
+  for (let at = 1; ; at += CHUNK) {
+    const part = await withOrg(orgId, (db) => one<{ part: Buffer }>(db, "SELECT substring(bytes FROM $2 FOR $3) AS part FROM report_files WHERE report_id = $1", [reportId, at, CHUNK]));
+    if (!part?.part.length) return;
+    yield part.part;
+    if (part.part.length < CHUNK) return;
+  }
+}
+
+async function wholeFile(orgId: string, reportId: string, size: number): Promise<Buffer> {
+  const bytes = Buffer.allocUnsafeSlow(size);
+  let at = 0;
+  for await (const part of fileChunks(orgId, reportId)) at += part.copy(bytes, at);
+  if (at !== size) throw new Error("the stored file changed while it was being read");
+  return bytes;
+}
+
 const MAX_ATTEMPTS = 4;
 
 /** Takes one queued report, or one whose worker died, and reads it. Returns false when there is nothing to do. */
@@ -79,12 +99,12 @@ export async function processNextReport(reader: Reader, onlyId: string | null = 
 }
 
 async function readReport(reader: Reader, orgId: string, reportId: string, attempt: number): Promise<void> {
-  const file = await withOrg(orgId, (db) => one<{ bytes: Buffer; pages_text: string[]; page_count: number; first_step: FirstStep | null }>(db,
-    "SELECT f.bytes, r.pages_text, r.page_count, r.first_step FROM reports r JOIN report_files f ON f.report_id = r.id WHERE r.id = $1", [reportId]));
+  const file = await withOrg(orgId, (db) => one<{ size: number; pages_text: string[]; page_count: number; first_step: FirstStep | null }>(db,
+    "SELECT octet_length(f.bytes) AS size, r.pages_text, r.page_count, r.first_step FROM reports r JOIN report_files f ON f.report_id = r.id WHERE r.id = $1", [reportId]));
   if (!file) return; // deleted while queued
 
   // A limit can be reached between the two AI steps. Keeping the first answer means the retry doesn't pay for it twice.
-  const { data, usage } = file.first_step ?? await reader.extract(file.bytes);
+  const { data, usage } = file.first_step ?? storable(await reader.extract(await wholeFile(orgId, reportId, file.size)));
   if (!data.is_inspection_report) throw new CannotRead("This does not look like an inspection report. Check the file, or add findings by hand.");
   const found = data.findings.filter((f) => f.page >= 1 && f.page <= file.page_count);
 
@@ -96,10 +116,13 @@ async function readReport(reader: Reader, orgId: string, reportId: string, attem
   }));
   const place = { building: data.building ?? "", address: data.address ?? "" };
   const input = buildMatchInput(data, found, past.filter((q) => samePlace(q, place)), prices);
-  const matched = found.length && (input.request.pastQuotes.length || prices.length) ? await reader.match(input.request) : undefined;
+  const matched = found.length && (input.request.pastQuotes.length || prices.length) ? storable(await reader.match(input.request)) : undefined;
 
   await withOrg(orgId, (db) => saveReading(db, { orgId, reportId, attempt, data, found, pages: file.pages_text, matched, input, usage }));
 }
+
+/** Postgres cannot store NUL characters or half of a surrogate pair, and the AI could return either. */
+const storable = <T>(value: T): T => JSON.parse(JSON.stringify(value), (_key, v) => (typeof v === "string" ? v.replaceAll("\0", "").toWellFormed() : v));
 
 type FirstStep = { data: Extraction; usage: Usage };
 interface PastQuote { id: string; quote_date: string | null; building: string; address: string; description: string }

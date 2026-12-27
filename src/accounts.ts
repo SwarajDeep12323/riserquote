@@ -65,11 +65,21 @@ export function checkNewPassword(password: string) {
 
 export async function setPassword(token: string, password: string): Promise<string> {
   checkNewPassword(password);
+  const expired = new UserError("This link has expired or was already used. Ask for a new one.");
+  if (!(await linkOwner(token))) throw expired;
+  const hash = await hashPassword(password); // may be refused when busy, so the link is used up only after it
   const link = await one<{ user_id: string }>(pool, "DELETE FROM password_links WHERE token_hash = $1 AND expires_at > now() RETURNING user_id", [hashToken(token)]);
-  if (!link) throw new UserError("This link has expired or was already used. Ask for a new one.");
-  await pool.query("UPDATE users SET password_hash = $2 WHERE id = $1", [link.user_id, await hashPassword(password)]);
+  if (!link) throw expired;
+  await pool.query("UPDATE users SET password_hash = $2 WHERE id = $1", [link.user_id, hash]);
   await pool.query("DELETE FROM sessions WHERE user_id = $1", [link.user_id]);
   return startSession(link.user_id);
+}
+
+/** For someone who has left the company. Ends their logins at once. Their name stays in the activity log. */
+export async function removeContractorUser(userId: string, actor: Actor): Promise<void> {
+  const user = await one<{ org_id: string; email: string }>(pool, "DELETE FROM users WHERE id = $1 AND role = 'contractor' RETURNING org_id, email", [userId]);
+  if (!user) throw new UserError("That user was not found.", 404);
+  await withOrg(user.org_id, (db) => audit(db, user.org_id, actor, "removed user", user.email));
 }
 
 /** Logs the person out everywhere and returns a new session for the browser they used. */

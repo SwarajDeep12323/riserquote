@@ -12,7 +12,7 @@ if (!config.ai.key) throw new Error("Set GEMINI_API_KEYS in .env first.");
 const DOLLARS_PER_MILLION = config.ai.provider === "gemini" ? { input: 1.5, output: 7.5 } : { input: 4, output: 20 };
 console.log(`Reading ${SAMPLES.length} made-up reports with ${config.ai.model}. This takes a few minutes.`);
 const reader = createReader();
-const prices = readPriceList(await readFile(samplePath("price-list.csv"), "utf8")).filter((p) => !p.every_quote);
+const prices = readPriceList(await readFile(samplePath("price-list.csv"), "utf8")).list.filter((p) => !p.every_quote);
 const log = readPastQuotes(await readFile(samplePath("quote-log.csv"), "utf8"));
 let expected = 0, found = 0, extra = 0, workType = 0, quantity = 0, priced = 0, quoted = 0, cost = 0, badEvidence = 0;
 

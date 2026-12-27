@@ -9,7 +9,7 @@ export const audit = (db: Db, orgId: string, actor: Actor, action: string, detai
 
 /** A message safe to show to the person using the app. */
 export class UserError extends Error {
-  constructor(message: string, public status: 400 | 404 | 409 | 413 = 400) {
+  constructor(message: string, public status: 400 | 404 | 409 | 413 | 503 = 400) {
     super(message);
   }
 }

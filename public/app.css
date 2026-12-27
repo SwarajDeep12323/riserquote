@@ -117,6 +117,7 @@ body:has(.bench) { height: 100vh; display: flex; flex-direction: column; }
 body:has(.bench) main { flex: 1; min-height: 0; width: 100%; }
 .page-pane { display: flex; flex-direction: column; min-height: 0; background: #5c6b76; }
 .page-tools { display: flex; align-items: center; gap: .5rem; padding: .5rem .8rem; background: #dfe5e8; font-variant-numeric: tabular-nums; }
+.page-tools { flex-wrap: wrap; } .page-tools > * { white-space: nowrap; }
 .page-tools button { padding: .2rem .7rem; font-size: 1.1rem; }
 .page-tools a { margin-left: auto; }
 #page-view { flex: 1; overflow: auto; padding: 12px; }

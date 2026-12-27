@@ -40,3 +40,11 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     }
   });
 }
+
+// A second click while the server is still working would send the form twice. Window runs after every other handler.
+addEventListener("submit", (event) => {
+  const button = event.submitter;
+  if (event.defaultPrevented || !button) return;
+  setTimeout(() => { button.disabled = true; });
+  addEventListener("pageshow", () => { button.disabled = false; }, { once: true }); // when coming back with the Back button
+});

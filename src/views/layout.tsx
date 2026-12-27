@@ -10,6 +10,7 @@ const Head = ({ title, description }: { title: string; description?: string }) =
     {description && <meta name="description" content={description} />}
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/app.css" />
+    <script type="module" src="/static/page.js" />
   </head>
 );
 
