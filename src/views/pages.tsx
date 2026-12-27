@@ -258,7 +258,7 @@ export const SettingsPage = (p: { ctx: AppContext; org: Org; typed: Record<strin
 );
 
 export interface OperatorOrg { id: string; name: string; plan: string; is_demo: boolean; to_review: number; not_read: number; needs_approval: number; month_reports: number; minutes: number | null }
-export const PLAN_LABELS: Record<string, string> = { proof: "Free proof", pilot: "Pilot", starter: "Starter", growth: "Growth", pro: "Pro" };
+export const PLAN_LABELS: Record<string, string> = { proof: "Free trial", pilot: "Pilot", starter: "Starter", growth: "Growth", pro: "Pro" };
 
 export const OperatorPage = (p: {
   ctx: AppContext; orgs: OperatorOrg[]; users: { id: string; org_id: string; name: string; email: string; active: boolean }[];

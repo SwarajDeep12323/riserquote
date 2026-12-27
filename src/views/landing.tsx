@@ -35,7 +35,7 @@ export const Landing = ({ sent }: { sent: boolean }) => (
         <div>
           <h1>Your inspectors found the repairs. We get them quoted.</h1>
           <p>Send us your inspection PDFs, your price list and your past quotes. We find each repair nobody quoted, and draft the quote for you to approve and send.</p>
-          <p><a class="button primary" href="#start">Try it free on three reports</a></p>
+          <p><a class="button primary" href="#start">Try it free on 20 past reports</a></p>
         </div>
         <figure class="proof">
           <div class="from">
@@ -78,10 +78,10 @@ export const Landing = ({ sent }: { sent: boolean }) => (
 
       <section class="band" id="pricing"><div class="wrap">
         <h2>Pricing</h2>
-        <p>Start with three of your own reports, free. If the result is useful, clear your backlog next.</p>
+        <p>Start with a free trial. We check up to 20 of your past reports, list the failed items with no quote, and draft quotes for three reports you choose. You don't need a card.</p>
         <div class="pilot">
           <span class="price">[price removed]</span>
-          <div><h3>Backlog pilot, paid once</h3><p>A one-time job, not a subscription. Up to 150 reports from the past six months, returned within five business days of getting your complete files. You pay upfront. If we find less than [price removed] of repairs you never quoted, priced from your own list, we refund the full [price removed].</p></div>
+          <div><h3>Backlog pilot, paid once</h3><p>A one-time job, not a subscription. Up to 50 reports from the past six months, returned within five business days of getting your complete files. You pay upfront. If we find less than [price removed] of repairs you never quoted, priced from your own list, we refund the full [price removed]. If you then take a plan, the [price removed] comes off your first payment.</p></div>
         </div>
         <div class="scroll"><table class="plans">
           <thead><tr><th>Plan</th><th class="num">Monthly</th><th class="num">Yearly</th><th class="num">Reports a month</th></tr></thead>
@@ -102,15 +102,15 @@ export const Landing = ({ sent }: { sent: boolean }) => (
           <div><dt>Does AI set the prices?</dt><dd>No. It never sees your prices. It suggests which entry fits, a person checks, and ordinary arithmetic adds up the quote.</dd></div>
           <div><dt>What if you miss something?</dt><dd>It can happen, so keep your own review. You see the report page behind every item, and nothing goes out until you approve it.</dd></div>
           <div><dt>Do I have to change software?</dt><dd>No. If you can save an inspection report as a PDF, we can work with it.</dd></div>
-          <div><dt>Who else uses RiserQuote?</dt><dd>We're new and have no customer names to show you yet. That's why three reports are free and the pilot has a refund.</dd></div>
+          <div><dt>Who else uses RiserQuote?</dt><dd>We're new and have no customer names to show you yet. That's why the first 20 reports are free and the pilot has a refund.</dd></div>
         </dl>
       </div></section>
 
       <section class="band start" id="start"><div class="wrap">
         <div>
-          <h2>Try it on three reports</h2>
+          <h2>Try it free on 20 past reports</h2>
           <p>Leave your details and we'll reply with a confidentiality agreement and a private upload login. Please don't send reports before that.</p>
-          <p>Pick three reports with failed items. You'll get back what was found, what your list can price, and what still needs an answer.</p>
+          <p>Pick up to 20 past reports. You'll get back what failed and was never quoted, what your list can price, and what still needs an answer, plus draft quotes for three reports you choose.</p>
         </div>
         {sent ? <p class="notice" role="status">Thanks, we have your request. We'll reply by email.</p> :
           <form method="post" action="/free-proof" class="stack">
@@ -123,7 +123,7 @@ export const Landing = ({ sent }: { sent: boolean }) => (
               <label>Reports a month<select name="reports_per_month"><option value="">Not sure</option><option>Under 60</option><option>60 to 150</option><option>150 to 350</option><option>Over 350</option></select></label>
             </div>
             <label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex={-1} autocomplete="off" /></label>
-            <button class="primary">Ask for the free check</button>
+            <button class="primary">Ask for the free trial</button>
           </form>}
       </div></section>
     </main>

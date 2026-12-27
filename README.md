@@ -62,7 +62,7 @@ To use Claude instead, leave `GEMINI_API_KEYS` empty and set `ANTHROPIC_API_KEY`
 2. In **Settings**, enter what appears on quotes. Upload the **price list** and **quote log** before any reports, because reports are compared with both when they are read.
 3. Upload the reports. Each is read in a minute or two.
 4. Open a report. Press `A` to approve, `X` to dismiss, `J` and `K` to move. The page shows the words behind each finding.
-5. Finish the review and draft the quote.
+5. Finish the review and draft the quote. The free trial covers 20 reports and draft quotes for three of them. The app shows how many reports were uploaded this month, but it does not stop anyone at a limit.
 6. Get approval. Either create a login for the contractor under **Manage**, or record an approval they gave by email or phone.
 7. **Missed repairs** has the pilot summary and a CSV. The Contractors page shows your average checking time per report.
 

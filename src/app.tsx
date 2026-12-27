@@ -33,7 +33,7 @@ type Ctx = Context<Env>;
 const COOKIE = config.secureCookies ? "__Host-session" : "session";
 const MB = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const PLAN_REPORTS: Record<string, number> = { proof: 3, pilot: 150, starter: 60, growth: 150, pro: 350 };
+export const PLAN_REPORTS: Record<string, number> = { proof: 20, pilot: 50, starter: 60, growth: 150, pro: 350 };
 
 /** Shown after a redirect. The address carries only the key, so a crafted link cannot put words on the page. */
 const NOTICES: Record<string, string> = {
