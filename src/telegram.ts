@@ -87,8 +87,11 @@ export async function sendTest(): Promise<void> {
 export async function findChats(): Promise<Chat[]> {
   if (!config.telegram.token) throw new UserError("Add TELEGRAM_BOT_TOKEN in Render first.");
   type Update = { message?: { chat: { id: number; title?: string; first_name?: string; last_name?: string; username?: string } } };
-  const updates = await call<Update[]>("getUpdates", {}).catch((err) => { throw explain(err); });
+  const updates = await call<Update[]>("getUpdates", { timeout: 3 }).catch((err) => { throw explain(err); });
   const chats = new Map(updates.flatMap(({ message }) => (message ? [[message.chat.id, message.chat] as const] : [])));
-  if (!chats.size) throw new UserError("Your bot has no messages yet. Open it in Telegram, press Start, then press Find my chat id again.");
+  if (!chats.size) {
+    const { username } = await call<{ username: string }>("getMe", {}).catch((err) => { throw explain(err); });
+    throw new UserError(`The token in Render belongs to @${username}, and that bot has no new messages. If that is your alerts bot, send it any message and press Find my chat id again. If it isn't, copy the right token from BotFather into Render.`);
+  }
   return [...chats.values()].map((c) => ({ id: c.id, name: [c.title ?? [c.first_name, c.last_name].filter(Boolean).join(" "), c.username && `@${c.username}`].filter(Boolean).join(", ") }));
 }

@@ -610,8 +610,8 @@ test("deleting a contractor removes everything it owned", async () => {
 
 test("Telegram alerts say who and how many, and never get in a contractor's way", async (t) => {
   const real = globalThis.fetch, sent: { url: string; body: { chat_id?: string; text?: string } }[] = [];
-  let answer: () => Promise<Response> = async () => Response.json({ ok: true, result: [] });
-  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: JSON.parse(String(init!.body)) }); return answer(); };
+  let answer: (url: string) => Promise<Response> = async (url) => Response.json({ ok: true, result: url.endsWith("/getMe") ? { username: "wrong_bot" } : [] });
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: JSON.parse(String(init!.body)) }); return answer(String(url)); };
   t.after(() => { globalThis.fetch = real; Object.assign(config.telegram, { token: "", chatId: "" }); });
   const upload = async (words: string) => bob.post("/app/reports", { file: new File([new Uint8Array(await pdfWith(words))], "Secret Tower.pdf") }, { accept: "application/json" });
 
@@ -621,7 +621,7 @@ test("Telegram alerts say who and how many, and never get in a contractor's way"
   assert.equal(sent.length, 0, "with nothing set, nothing is sent");
 
   config.telegram.token = "123:secret";
-  assert.match(await (await founder.post("/operator/telegram/find")).text(), /press Start/);
+  assert.match(await (await founder.post("/operator/telegram/find")).text(), /belongs to @wrong_bot, and that bot has no new messages/);
   answer = async () => Response.json({ ok: true, result: [{ message: { chat: { id: 77, first_name: "<b>Sam" } } }] });
   const found = await (await founder.post("/operator/telegram/find")).text();
   assert.match(found, /&lt;b&gt;Sam: <b>77<\/b>/);
