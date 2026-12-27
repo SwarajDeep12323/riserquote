@@ -90,7 +90,7 @@ test("the sample page and every file it links to are public", async () => {
   const visitor = new Browser(), page = await (await visitor.get("/sample/")).text();
   assert.equal((await visitor.get("/sample")).headers.get("location"), "/sample/", "relative links need the slash");
   const files = [...page.matchAll(/(?:href|src)="([^":]+)"/g)].map((m) => m[1]!);
-  assert.ok(files.includes("report.pdf") && files.includes("quote.pdf"));
+  assert.ok(files.includes("report.pdf") && files.includes("quote.pdf") && files.includes("presentation.pdf"));
   for (const file of files) assert.equal((await visitor.get(`/sample/${file}`)).status, 200, file);
 });
 
