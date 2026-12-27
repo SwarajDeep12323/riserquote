@@ -98,6 +98,39 @@ test("contractors cannot use operator pages", async () => {
   assert.equal((await alice.post(`/operator/orgs/${orgB}/delete`, { confirm: "Bravo Fire" })).status, 404);
 });
 
+test("people change their own password, which logs out their other devices", async () => {
+  const [email, old, next] = ["changer@example.com", "the first long password", "the second long password"];
+  await createOperator(email, "Changer", old);
+  const laptop = new Browser(), phone = new Browser();
+  for (const b of [laptop, phone]) location(await b.post("/login", { email, password: old }));
+  assert.equal(location(await new Browser().post("/password", { current: old, password: next, repeat: next })), "/login");
+  assert.match(await (await laptop.get("/operator")).text(), /href="\/password"/);
+
+  const attempt = async (current: string, password: string, repeat = password) => { const r = await laptop.post("/password", { current, password, repeat }); return [r.status, await r.text()] as const; };
+  for (const [args, message] of [
+    [["not the password", next], /current password isn&#39;t right/], [[old, "short"], /at least 12/],
+    [[old, next, next + "x"], /don&#39;t match/], [[old, old], /aren&#39;t using now/],
+  ] as const) {
+    const [status, page] = await attempt(...args as [string, string]);
+    assert.equal(status, 400);
+    assert.match(page, message);
+  }
+  assert.equal((await phone.get("/operator")).status, 200, "a refused change logs nobody out");
+
+  const stolen = laptop.cookie;
+  assert.equal(location(await laptop.post("/password", { current: old, password: next, repeat: next })), "/password?ok=password");
+  assert.match(await (await laptop.get("/password?ok=password")).text(), /Password changed/);
+  assert.equal(location(await phone.get("/operator")), "/login");
+  phone.cookie = stolen;
+  assert.equal(location(await phone.get("/operator")), "/login", "the old cookie is dead too");
+  assert.equal((await new Browser().post("/login", { email, password: old })).status, 401);
+  location(await new Browser().post("/login", { email, password: next }));
+
+  for (let i = 0; i < 10; i++) await attempt("guess", next);
+  assert.equal((await attempt("guess", next))[0], 429);
+  await pool.query("DELETE FROM users WHERE email = $1", [email]);
+});
+
 let reportId = "", quoteId = "";
 
 test("full path: price list, report, review, quote, approval, sent, won", async () => {

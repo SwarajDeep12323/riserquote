@@ -72,6 +72,18 @@ export async function setPassword(token: string, password: string): Promise<stri
   return startSession(link.user_id);
 }
 
+/** Logs the person out everywhere and returns a new session for the browser they used. */
+export async function changePassword(userId: string, current: string, password: string): Promise<string> {
+  const user = await one<{ password_hash: string | null }>(pool, "SELECT password_hash FROM users WHERE id = $1", [userId]);
+  if (!(await checkPassword(current, user?.password_hash))) throw new UserError("Your current password isn't right.");
+  checkNewPassword(password);
+  if (password === current) throw new UserError("Choose a password you aren't using now.");
+  await pool.query(
+    `WITH changed AS (UPDATE users SET password_hash = $2 WHERE id = $1), links AS (DELETE FROM password_links WHERE user_id = $1)
+     DELETE FROM sessions WHERE user_id = $1`, [userId, await hashPassword(password)]);
+  return startSession(userId);
+}
+
 export async function createOperator(emailInput: string, name: string, password: string): Promise<void> {
   const email = cleanEmail(emailInput);
   checkNewPassword(password);

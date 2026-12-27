@@ -36,7 +36,7 @@ You need a [Render](https://render.com) account connected to GitHub.
    | `OPERATOR_PASSWORD` | At least 12 characters, not used anywhere else |
    | `CONTACT_EMAIL` | Shown on the public site. Leave it empty to hide it |
 
-2. **Log in** at the `onrender.com` address Render shows, plus `/login`. A made-up company is there, and Gemini reads its three reports within a few minutes. Then delete `OPERATOR_PASSWORD` from the service's Environment page.
+2. **Log in** at the `onrender.com` address Render shows, plus `/login`. A made-up company is there, and Gemini reads its three reports within a few minutes. Then delete `OPERATOR_PASSWORD` from the service's Environment page. It only sets the first password. To change it later, click **Password** at the top of the app.
 
 What free means:
 

@@ -55,6 +55,7 @@ export const App = (p: { ctx: AppContext; title: string; tab?: (typeof TABS)[num
         )}
         <div class="who">
           {p.ctx.session.role === "operator" && <a href="/operator" aria-current={p.tab === "operator" ? "page" : undefined}>{p.ctx.orgName ? `Working on ${p.ctx.orgName}` : "Contractors"}</a>}
+          <a href="/password">Password</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
         </div>
       </header>
@@ -101,6 +102,21 @@ export const PasswordPage = (p: { email: string; error?: string }) => (
       </form>
     </main>
   </Public>
+);
+
+export const ChangePasswordPage = (p: { ctx: AppContext; notice?: string; error?: string }) => (
+  <App ctx={p.ctx} title="Change password" notice={p.notice}>
+    <h1>Change your password</h1>
+    <p>For {p.ctx.session.email}. Every other device is logged out when you save.</p>
+    {p.error && <p class="error" role="alert">{p.error}</p>}
+    <form method="post" action="/password" class="stack short-form">
+      <input type="hidden" name="email" value={p.ctx.session.email} autocomplete="username" />
+      <label>Current password<input type="password" name="current" autocomplete="current-password" required /></label>
+      <label>New password, at least 12 characters<input type="password" name="password" autocomplete="new-password" minlength={12} maxlength={200} required /></label>
+      <label>New password again<input type="password" name="repeat" autocomplete="new-password" minlength={12} maxlength={200} required /></label>
+      <button class="primary">Change password</button>
+    </form>
+  </App>
 );
 
 export const MessagePage = (p: { title: string; message: string; back?: string }) => (

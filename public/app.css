@@ -206,3 +206,5 @@ kbd { font: 600 .78rem/1 Barlow, sans-serif; border: 1px solid currentColor; bor
   .answers, .pilot { grid-template-columns: 1fr; } .answers div + div { border-left: 0; }
   .site-head nav a:not(.keep) { display: none; }
 }
+
+.short-form { max-width: 26rem; }

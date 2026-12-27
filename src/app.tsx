@@ -23,7 +23,7 @@ import * as quotes from "./quotes.ts";
 import { addReport, readAgain, REPORT_COLUMNS, type Report, stateCode } from "./reports.ts";
 import { RateLimiter } from "./security.ts";
 import { DataPage, Landing } from "./views/landing.tsx";
-import { type AppContext, LoginPage, MessagePage, PageOrg, PasswordPage } from "./views/layout.tsx";
+import { type AppContext, ChangePasswordPage, LoginPage, MessagePage, PageOrg, PasswordPage } from "./views/layout.tsx";
 import { BacklogPage, type Deadline, HistoryPage, OperatorPage, type OperatorOrg, PLAN_LABELS, PricesPage, QueuePage, QuotePage, ReportsPage, SettingsPage } from "./views/pages.tsx";
 import { FindingCard, Workbench } from "./views/workbench.tsx";
 
@@ -38,7 +38,7 @@ export const PLAN_REPORTS: Record<string, number> = { proof: 3, pilot: 150, star
 /** Shown after a redirect. The address carries only the key, so a crafted link cannot put words on the page. */
 const NOTICES: Record<string, string> = {
   prices: "Price list saved.", history: "Quote log saved.", settings: "Settings saved.", saved: "Saved.", quoted: "Draft ready. Check it, then ask for approval.",
-  approved: "Approved. Nothing has been sent yet.", moved: "Status updated.", finished: "Review finished.", deleted: "Deleted.", added: "Added.", again: "The report will be read again.",
+  approved: "Approved. Nothing has been sent yet.", moved: "Status updated.", finished: "Review finished.", deleted: "Deleted.", added: "Added.", password: "Password changed. Every other device was logged out.", again: "The report will be read again.",
 };
 
 const html = (c: Ctx, page: Child, status: 200 | 400 | 401 | 404 | 409 | 413 | 429 | 500 = 200) => c.html(<>{raw("<!DOCTYPE html>")}{page}</>, status);
@@ -47,6 +47,7 @@ export function createApp() {
   const app = new Hono<Env>();
   const loginByPair = new RateLimiter(10, 15 * 60_000);
   const loginByIp = new RateLimiter(40, 15 * 60_000);
+  const passwordChanges = new RateLimiter(10, 15 * 60_000);
   const passwordLinks = new RateLimiter(20, 15 * 60_000);
   const leadsByIp = new RateLimiter(5, 60 * 60_000);
   const leadsTotal = new RateLimiter(1000, 24 * 60 * 60_000);
@@ -108,9 +109,9 @@ export function createApp() {
     return c.redirect("/?sent=1#start", 303);
   });
 
-  const signIn = (c: Ctx, token: string) => {
+  const signIn = (c: Ctx, token: string, to = "/app") => {
     setCookie(c, COOKIE, token, { httpOnly: true, secure: config.secureCookies, sameSite: "Lax", path: "/", maxAge: accounts.SESSION_SECONDS });
-    return c.redirect("/app", 303);
+    return c.redirect(to, 303);
   };
   app.get("/login", (c) => html(c, <LoginPage />));
   app.post("/login", async (c) => {
@@ -157,6 +158,7 @@ export function createApp() {
   };
   app.use("/app", requireSession);
   app.use("/app/*", requireSession);
+  app.use("/password", requireSession);
   app.use("/operator", requireSession);
   app.use("/operator/*", requireSession);
 
@@ -212,6 +214,25 @@ export function createApp() {
     return html(c, <QueuePage ctx={view(c)} today={today} deadlines={deadlines} quotes={data.quotes.map((q) => ({
       ...q, followup: q.status === "sent" && q.sent_on ? nextFollowup(q.sent_on, data.followups.filter((x) => x.quote_id === q.id).map((x) => x.day)) : null,
     }))} />);
+  });
+
+  // Outside /app, because an operator who hasn't opened a contractor needs it too.
+  const passwordPage = (c: Ctx, error?: string, status: 200 | 400 | 429 = 200) => html(c, <ChangePasswordPage ctx={view(c)} notice={notice(c)} error={error} />, status);
+  app.get("/password", (c) => passwordPage(c));
+  app.post("/password", async (c) => {
+    const { userId } = c.get("session");
+    if (!passwordChanges.allow(userId)) return passwordPage(c, "Too many attempts. Wait 15 minutes and try again.", 429);
+    const f = await form(c);
+    const password = f("password", 1000, false);
+    try {
+      if (password !== f("repeat", 1000, false)) throw new UserError("The two new passwords don't match.");
+      const token = await accounts.changePassword(userId, f("current", 1000, false), password);
+      passwordChanges.clear(userId);
+      return signIn(c, token, "/password?ok=password");
+    } catch (err) {
+      if (err instanceof UserError) return passwordPage(c, err.message, 400);
+      throw err;
+    }
   });
 
   // Reports
