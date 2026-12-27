@@ -33,7 +33,6 @@ type Ctx = Context<Env>;
 const COOKIE = config.secureCookies ? "__Host-session" : "session";
 const MB = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const PLAN_REPORTS: Record<string, number> = { proof: 20, pilot: 50, starter: 60, growth: 150, pro: 350 };
 
 /** Shown after a redirect. The address carries only the key, so a crafted link cannot put words on the page. */
 const NOTICES: Record<string, string> = {
@@ -57,7 +56,7 @@ export function createApp() {
     c.header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
-    c.header("Referrer-Policy", "no-referrer");
+    c.header("Referrer-Policy", "same-origin"); // with no-referrer, older Safari sends no origin and its forms are blocked
     c.header("Cross-Origin-Resource-Policy", "same-origin");
     if (config.secureCookies) c.header("Strict-Transport-Security", "max-age=31536000");
     if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
@@ -252,7 +251,7 @@ export function createApp() {
       has: await one<{ prices: boolean; log: boolean }>(db, "SELECT EXISTS (SELECT 1 FROM price_items WHERE active) AS prices, EXISTS (SELECT 1 FROM past_quotes) AS log"),
     }));
     return html(c, <ReportsPage ctx={view(c)} reports={data.reports} error={error} hasPrices={data.has!.prices} hasLog={data.has!.log}
-      usage={{ used: data.used!.n, included: PLAN_REPORTS[org.plan] ?? null }} />, error ? 400 : 200);
+      uploaded={data.used!.n} />, error ? 400 : 200);
   };
   app.get("/app/reports", (c) => reportsPage(c));
 
@@ -420,7 +419,7 @@ export function createApp() {
   });
   app.post("/app/quotes/:id/delete", (c) => onQuote(c, "deleted", async (db, orgId, actor, id) => `/app/reports/${await quotes.deleteDraft(db, orgId, actor, id)}?ok=deleted`));
 
-  app.get("/app/backlog", async (c) => html(c, <BacklogPage ctx={view(c)} plan={c.get("org").plan} data={await inOrg(c, (db) => quotes.backlog(db))} />));
+  app.get("/app/backlog", async (c) => html(c, <BacklogPage ctx={view(c)} data={await inOrg(c, (db) => quotes.backlog(db))} />));
   app.get("/app/backlog.csv", async (c) => {
     const { items } = await inOrg(c, (db) => quotes.backlog(db));
     return c.body(toCsv([

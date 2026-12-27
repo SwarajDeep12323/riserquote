@@ -33,7 +33,7 @@ services:
       - key: OPERATOR_PASSWORD
         sync: false
       - key: CONTACT_EMAIL
-        sync: false
+        value: swarajdeep0604@gmail.com # shown on the public site
 
   # The sample page linked from sales emails. Static sites are free and never sleep.
   - type: web

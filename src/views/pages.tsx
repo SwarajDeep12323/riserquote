@@ -63,7 +63,7 @@ export const QueuePage = (p: { ctx: AppContext; quotes: QueueQuote[]; deadlines:
   );
 };
 
-export const ReportsPage = (p: { ctx: AppContext; reports: (Report & { pending: number; total: number })[]; usage: { used: number; included: number | null }; hasPrices: boolean; hasLog: boolean; error?: string }) => (
+export const ReportsPage = (p: { ctx: AppContext; reports: (Report & { pending: number; total: number })[]; uploaded: number; hasPrices: boolean; hasLog: boolean; error?: string }) => (
   <App ctx={p.ctx} title="Reports" tab="reports">
     <h1>Reports</h1>
     {(!p.hasPrices || !p.hasLog) && <p class="notice">Before uploading reports, add {[!p.hasPrices && <a href="/app/prices">the price list</a>, !p.hasPrices && !p.hasLog && " and ", !p.hasLog && <a href="/app/history">the log of past quotes</a>]}. Reports are compared with both when they are read.</p>}
@@ -74,7 +74,7 @@ export const ReportsPage = (p: { ctx: AppContext; reports: (Report & { pending: 
       <button class="primary">Upload</button>
       <ul id="upload-list" aria-live="polite" />
     </Form>
-    <p class="muted">{p.usage.used} {p.usage.used === 1 ? "report" : "reports"} uploaded this month{p.usage.included ? ` of ${p.usage.included} included` : ""}.</p>
+    <p class="muted">{p.uploaded} {p.uploaded === 1 ? "report" : "reports"} uploaded this month.</p>
     {p.reports.length > 0 && <table>
       <thead><tr><th>Building</th><th>Inspected</th><th>Status</th><th>Findings</th><th class="num">Checking time</th></tr></thead>
       <tbody>{p.reports.map((r) => <tr>
@@ -159,7 +159,7 @@ export const QuotePage = (p: { ctx: AppContext; quote: Quote; lines: QuoteLine[]
   );
 };
 
-export const BacklogPage = (p: { ctx: AppContext; data: Awaited<ReturnType<typeof backlog>>; plan: string }) => {
+export const BacklogPage = (p: { ctx: AppContext; data: Awaited<ReturnType<typeof backlog>> }) => {
   const { items, counts, valueCents } = p.data;
   const n = (kind: string) => items.filter((i) => i.outcome.kind === kind).length;
   return (
@@ -173,7 +173,6 @@ export const BacklogPage = (p: { ctx: AppContext; data: Awaited<ReturnType<typeo
         <div><dt>Need a site visit</dt><dd>{n("site_visit")}</dd></div>
       </dl>
       {counts.pending > 0 && <p class="notice">{counts.pending} more {counts.pending === 1 ? "finding is" : "findings are"} still being checked and not counted here.</p>}
-      {p.plan === "pilot" && <p class="muted">Pilot refund line: [price removed] of priced, unquoted repairs. {valueCents >= 0 ? "This backlog is above it." : `${formatMoney(0 - valueCents)} to go.`}</p>}
       {items.length ? <table>
         <thead><tr><th>Building</th><th>Repair</th><th>Inspected</th><th class="num">Price</th><th>Quote</th></tr></thead>
         <tbody>{items.map((i) => <tr>

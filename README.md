@@ -34,7 +34,8 @@ You need a [Render](https://render.com) account connected to GitHub.
    | `GEMINI_API_KEYS` | Your Gemini key |
    | `OPERATOR_EMAIL` | The email you will log in with |
    | `OPERATOR_PASSWORD` | At least 12 characters, not used anywhere else |
-   | `CONTACT_EMAIL` | Shown on the public site. Leave it empty to hide it |
+
+   The public contact email is set in `render.yaml`.
 
 2. **Log in** at the `onrender.com` address Render shows, plus `/login`. A made-up company is there, and Gemini reads its three reports within a few minutes. Then delete `OPERATOR_PASSWORD` from the service's Environment page. It only sets the first password. To change it later, click **Password** at the top of the app.
 
@@ -62,9 +63,9 @@ To use Claude instead, leave `GEMINI_API_KEYS` empty and set `ANTHROPIC_API_KEY`
 2. In **Settings**, enter what appears on quotes. Upload the **price list** and **quote log** before any reports, because reports are compared with both when they are read.
 3. Upload the reports. Each is read in a minute or two.
 4. Open a report. Press `A` to approve, `X` to dismiss, `J` and `K` to move. The page shows the words behind each finding.
-5. Finish the review and draft the quote. The free trial covers 20 reports and draft quotes for three of them. The app shows how many reports were uploaded this month, but it does not stop anyone at a limit.
+5. Finish the review and draft the quote. The free trial covers 20 reports and draft quotes for three of them. The app shows how many reports were uploaded this month, but it does not stop anyone at a limit. Prices are agreed with each contractor and appear nowhere in the app or on the site.
 6. Get approval. Either create a login for the contractor under **Manage**, or record an approval they gave by email or phone.
-7. **Missed repairs** has the pilot summary and a CSV. The Contractors page shows your average checking time per report.
+7. **Missed repairs** lists what was never quoted, with a CSV. The Contractors page shows your average checking time per report.
 
 ## Run it locally
 

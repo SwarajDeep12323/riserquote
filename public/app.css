@@ -190,10 +190,6 @@ kbd { font: 600 .78rem/1 Barlow, sans-serif; border: 1px solid currentColor; bor
 .answers div + div { border-left: 1px solid var(--rule); }
 .answers .ask { border-top-color: var(--yellow); } .answers .visit { border-top-color: var(--red); }
 .answers h3 { font-size: 1.4rem; margin: 0 0 .4rem; } .answers p { margin: 0; }
-.pilot { display: grid; grid-template-columns: auto 1fr; gap: .5rem 2.4rem; align-items: start; border: 2px solid var(--ink); border-radius: 4px; padding: 1.6rem; margin: 1.4rem 0 2rem; }
-.pilot .price { font: 600 4rem/1 "Barlow Condensed", sans-serif; }
-.pilot h3 { font-size: 1.6rem; margin: 0 0 .4rem; }
-.plans th, .plans td { font-size: 1.05rem; padding: .8rem 1rem; } .plans td:first-child { font-weight: 600; }
 .scroll { overflow-x: auto; }
 .qa { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1.6rem 3rem; margin: 1.4rem 0 0; }
 .qa dt { font-weight: 600; font-size: 1.1rem; } .qa dd { margin: .2rem 0 0; }
@@ -203,12 +199,8 @@ kbd { font: 600 .78rem/1 Barlow, sans-serif; border: 1px solid currentColor; bor
 .prose { max-width: 44rem; padding-top: 1.5rem; padding-bottom: 4rem; }
 @media (max-width: 52rem) {
   .hero .wrap, .start .wrap { grid-template-columns: 1fr; gap: 2rem; padding-top: 2.6rem; padding-bottom: 2.6rem; }
-  .answers, .pilot { grid-template-columns: 1fr; } .answers div + div { border-left: 0; }
+  .answers { grid-template-columns: 1fr; } .answers div + div { border-left: 0; }
   .site-head nav a:not(.keep) { display: none; }
 }
 
 .short-form { max-width: 26rem; }
-
-@media (max-width: 30rem) {
-  .plans th, .plans td { font-size: .95rem; padding: .7rem .4rem; } .plans th { white-space: normal; line-height: 1.2; }
-}

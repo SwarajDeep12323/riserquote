@@ -17,7 +17,7 @@ const READER = {
 const Header = () => (
   <header class="site-head wrap">
     <Mark />
-    <nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Pricing</a><a href="/data">Your data</a><a class="keep" href="/login">Log in</a></nav>
+    <nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Cost</a><a href="/data">Your data</a><a class="keep" href="/login">Log in</a></nav>
   </header>
 );
 const Footer = () => (
@@ -77,32 +77,24 @@ export const Landing = ({ sent }: { sent: boolean }) => (
       </div></section>
 
       <section class="band" id="pricing"><div class="wrap">
-        <h2>[price removed] a report</h2>
-        <p>Start with a free trial. We check up to 20 of your past reports, list the failed items with no quote, and draft quotes for three reports you choose. You don't need a card.</p>
-        <div class="pilot">
-          <span class="price">[price removed]</span>
-          <div><h3>Backlog pilot, paid once</h3><p>A one-time job, not a subscription. Up to 50 reports from the past six months, returned within five business days of getting your complete files. You pay upfront. If we find less than [price removed] of repairs you never quoted, priced from your own list, we refund the full [price removed]. If you then take a plan, the [price removed] comes off your first payment.</p></div>
-        </div>
-        <div class="scroll"><table class="plans">
-          <thead><tr><th>Plan</th><th class="num">Monthly</th><th class="num">Yearly</th><th class="num">Reports a month</th></tr></thead>
-          <tbody>
-            <tr><td>Starter</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">60</td></tr>
-            <tr><td>Growth</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">150</td></tr>
-            <tr><td>Pro</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">350</td></tr>
-          </tbody>
-        </table></div>
-        <p>Monthly plans run month to month. Yearly plans are paid upfront. Extra reports are [price removed] each on either.</p>
+        <h2>Try it free, then we agree a price</h2>
+        <p>RiserQuote is a paid service after the free trial. You'll know the price before any paid work starts.</p>
+        <ol class="steps">
+          <li><b>Free trial</b>We check up to 20 of your past reports, list the failed items with no quote, and draft quotes for three reports you choose. You don't need a card.</li>
+          <li><b>We go through the results</b>You see what was found and decide whether it's useful. If it isn't, you owe nothing.</li>
+          <li><b>We agree a price</b>It depends on how many reports you have. We put it in writing, and nothing is charged until you say yes.</li>
+        </ol>
       </div></section>
 
       <section class="band tint"><div class="wrap">
         <h2>Before you send us anything</h2>
         <dl class="qa">
-          <div><dt>Who sees my reports?</dt><dd>Our team in India, {READER.short}. Each contractor's files are kept separate. <a href="/data">Read how we handle files</a>.</dd></div>
+          <div><dt>Who sees my reports?</dt><dd>We do, from India, {READER.short}. Each contractor's files are kept separate. <a href="/data">Read how we handle files</a>.</dd></div>
           <div><dt>Will you contact my customers?</dt><dd>No. We never email, call or write to a building owner. Only you send quotes.</dd></div>
           <div><dt>Does AI set the prices?</dt><dd>No. It never sees your prices. It suggests which entry fits, a person checks, and ordinary arithmetic adds up the quote.</dd></div>
           <div><dt>What if you miss something?</dt><dd>It can happen, so keep your own review. You see the report page behind every item, and nothing goes out until you approve it.</dd></div>
           <div><dt>Do I have to change software?</dt><dd>No. If you can save an inspection report as a PDF, we can work with it.</dd></div>
-          <div><dt>Who else uses RiserQuote?</dt><dd>We're new and have no customer names to show you yet. That's why the first 20 reports are free and the pilot has a refund.</dd></div>
+          <div><dt>Who else uses RiserQuote?</dt><dd>We're new and have no customer names to show you yet. That's why you can check 20 past reports free before you decide.</dd></div>
         </dl>
       </div></section>
 
@@ -137,11 +129,11 @@ export const DataPage = () => (
     <main class="wrap prose">
       <h1>How we handle your files</h1>
       <p>Inspection reports name your customers and describe their buildings. This page says who can see them and what happens to them.</p>
-      {config.ai.demoOnly && <p class="notice">We aren't taking customer reports yet. Uploads are switched off for every account except our own demonstration, which uses made-up reports.</p>}
+      {config.ai.demoOnly && <p class="notice">Uploads aren't open yet, so please don't send us any reports. We'll open yours once we've both signed a confidentiality agreement.</p>}
       <h2>Who can see them</h2>
       <ul>
         <li><b>You</b>, and anyone at your company you ask us to add.</li>
-        <li><b>Our team in India</b>, who check every item against your report.</li>
+        <li><b>Us, in India.</b> A person checks every item against your report.</li>
         <li>{READER.who} The PDFs, and the text of related findings, quote descriptions and price list names, are sent to its paid API to be read. We don't send it your prices.</li>
         <li><b>Render</b>, the company that hosts our application and database.</li>
       </ul>

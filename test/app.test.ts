@@ -94,6 +94,14 @@ test("the sample page and every file it links to are public", async () => {
   for (const file of files) assert.equal((await visitor.get(`/sample/${file}`)).status, 200, file);
 });
 
+test("the public site shows none of RiserQuote's own prices", async () => {
+  const visitor = new Browser();
+  for (const path of ["/", "/data"]) {
+    const page = (await (await visitor.get(path)).text()).replace(/<figure class="proof">.*?<\/figure>/s, "");
+    assert.doesNotMatch(page, /\$\d|pilot/i, path);
+  }
+});
+
 test("repeated wrong passwords are slowed down", async () => {
   const guesser = new Browser();
   for (let i = 0; i < 10; i++) assert.equal((await guesser.post("/login", { email: "nobody@example.com", password: "x" })).status, 401);
@@ -399,7 +407,7 @@ test("a free key reads only the demo company's reports", async () => {
     assert.equal(await processNextReport(reader, waiting), false);
     const allowed = await addReport(demo, SYSTEM_ACTOR, "demo.pdf", await pdfWith("a made-up report for the demo company"));
     assert.equal(await processNextReport(oddReader([], []), allowed), true);
-    assert.match(await (await app.request("/data")).text(), /aren't taking customer reports yet|aren&#39;t taking customer reports yet/);
+    assert.match(await (await app.request("/data")).text(), /Uploads aren(?:'|&#39;)t open yet/);
   } finally {
     config.ai.demoOnly = false;
   }
