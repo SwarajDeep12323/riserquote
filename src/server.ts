@@ -4,6 +4,7 @@ import { createApp } from "./app.tsx";
 import { config } from "./config.ts";
 import { assertIsolationEnforced, migrate, pool } from "./db.ts";
 import { createDemo, hasDemo } from "./demo.ts";
+import { flushAlerts } from "./telegram.ts";
 import { startWorker } from "./worker.ts";
 
 await assertIsolationEnforced();
@@ -18,5 +19,5 @@ process.once("SIGTERM", () => {
   // A report interrupted here is picked up again after 30 minutes, or sooner with Read again.
   setTimeout(() => process.exit(0), 25_000).unref();
   server.close();
-  void Promise.resolve(stopWorker?.()).then(() => pool.end()).then(() => process.exit(0));
+  void Promise.all([stopWorker?.(), flushAlerts()]).then(() => pool.end()).then(() => process.exit(0));
 });

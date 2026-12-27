@@ -26,6 +26,7 @@ import { quotePdf } from "./quote-pdf.ts";
 import * as quotes from "./quotes.ts";
 import { addReport, fileChunks, readAgain, REPORT_COLUMNS, type Report, stateCode } from "./reports.ts";
 import { RateLimiter, Slots } from "./security.ts";
+import * as telegram from "./telegram.ts";
 import { DataPage, Landing } from "./views/landing.tsx";
 import { type AppContext, ChangePasswordPage, LoginPage, MessagePage, PageOrg, PasswordPage } from "./views/layout.tsx";
 import { BacklogPage, type Deadline, HistoryPage, OperatorPage, type OperatorOrg, PLAN_LABELS, PricesPage, QueuePage, QuotePage, ReportsPage, SettingsPage } from "./views/pages.tsx";
@@ -41,7 +42,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Shown after a redirect. The address carries only the key, so a crafted link cannot put words on the page. */
 const NOTICES: Record<string, string> = {
-  prices: "Price list saved.", headings: "Price list saved. Rows with only a name were taken as headings and left out.", removed: "Login removed. That person is logged out everywhere.", history: "Quote log saved.", settings: "Settings saved.", saved: "Saved.", quoted: "Draft ready. Check it, then ask for approval.",
+  telegram: "Test message sent. Look in Telegram.", prices: "Price list saved.", headings: "Price list saved. Rows with only a name were taken as headings and left out.", removed: "Login removed. That person is logged out everywhere.", history: "Quote log saved.", settings: "Settings saved.", saved: "Saved.", quoted: "Draft ready. Check it, then ask for approval.",
   approved: "Approved. Nothing has been sent yet.", moved: "Status updated.", finished: "Review finished.", deleted: "Deleted.", added: "Added.", password: "Password changed. Every other device was logged out.", again: "The report will be read again.",
 };
 
@@ -116,6 +117,7 @@ export function createApp() {
     if (!lead.name || !lead.company) throw new UserError("Please fill in your name and company.");
     await pool.query("INSERT INTO leads (name, company, email, phone, state, reports_per_month, message) VALUES ($1,$2,$3,$4,$5,$6,$7)",
       [lead.name, lead.company, lead.email, f("phone", 50), f("state", 50), f("reports_per_month", 50), f("message", 2000)]);
+    telegram.requestReceived(lead.company);
     return c.redirect("/?sent=1#start", 303);
   });
 
@@ -292,6 +294,7 @@ export function createApp() {
       for (const file of list) {
         if (file.size > MAX_PDF_BYTES) throw new UserError(`${file.name} is over 20 MB.`, 413);
         await addReport(c.get("org").id, c.get("actor"), file.name, Buffer.from(await file.arrayBuffer()));
+        if (c.get("actor").role === "contractor") telegram.reportUploaded(c.get("org").id, c.get("org").name);
       }
     } catch (err) {
       if (wantsJson || !(err instanceof UserError)) throw err;
@@ -435,7 +438,9 @@ export function createApp() {
   app.post("/app/quotes/:id/submit", (c) => onQuote(c, "moved", quotes.submitQuote));
   app.post("/app/quotes/:id/approve", async (c) => {
     const f = await form(c);
-    return onQuote(c, "approved", (db, orgId, actor, id) => quotes.approveQuote(db, orgId, actor, id, f("note", 500), f("seen", 100)));
+    const res = await onQuote(c, "approved", (db, orgId, actor, id) => quotes.approveQuote(db, orgId, actor, id, f("note", 500), f("seen", 100)));
+    if (res.status === 303 && c.get("actor").role === "contractor") telegram.quoteApproved(c.get("org").name);
+    return res;
   });
   app.post("/app/quotes/:id/move", async (c) => {
     const to = (await form(c))("to", 10);
@@ -532,7 +537,7 @@ export function createApp() {
 
   // ---- Operator ----
 
-  const operatorPage = async (c: Ctx, extra: { link?: { email: string; url: string }; error?: string } = {}) => {
+  const operatorPage = async (c: Ctx, extra: { link?: { email: string; url: string }; chats?: telegram.Chat[]; error?: string } = {}) => {
     const orgs = await withSystem((db) => rows<OperatorOrg>(db,
       `SELECT o.id, o.name, o.plan, o.is_demo, count(r.*) FILTER (WHERE r.status = 'ready')::int AS to_review, count(r.*) FILTER (WHERE r.status = 'failed')::int AS not_read,
          count(r.*) FILTER (WHERE r.created_at >= date_trunc('month', now()))::int AS month_reports,
@@ -541,7 +546,7 @@ export function createApp() {
        FROM orgs o LEFT JOIN reports r ON r.org_id = o.id GROUP BY o.id ORDER BY o.is_demo, o.name`));
     const users = await rows<{ id: string; org_id: string; name: string; email: string; active: boolean }>(pool, "SELECT id, org_id, name, email, password_hash IS NOT NULL AS active FROM users WHERE org_id IS NOT NULL ORDER BY name");
     const leads = await rows<never>(pool, "SELECT * FROM leads WHERE handled_at IS NULL ORDER BY created_at DESC LIMIT 200");
-    return html(c, <OperatorPage ctx={{ session: c.get("session"), orgId: "", orgName: null, aiReady: !!config.ai.key }} session={c.get("session")} orgs={orgs} users={users} leads={leads} notice={notice(c)} {...extra} />, extra.error ? 400 : 200);
+    return html(c, <OperatorPage ctx={{ session: c.get("session"), orgId: "", orgName: null, aiReady: !!config.ai.key }} session={c.get("session")} orgs={orgs} users={users} leads={leads} telegram={{ token: !!config.telegram.token, chat: !!config.telegram.chatId }} notice={notice(c)} {...extra} />, extra.error ? 400 : 200);
   };
   const operatorTry = async (c: Ctx, fn: () => Promise<Response>) => {
     try {
@@ -590,6 +595,11 @@ export function createApp() {
     const deleted = await withSystem((db) => db.query("DELETE FROM orgs WHERE id = $1 AND name = $2", [uuid(c), confirm]));
     if (!deleted.rowCount) throw new UserError("The name didn't match, so nothing was deleted.");
     return c.redirect("/operator?ok=deleted", 303);
+  }));
+  app.post("/operator/telegram/find", (c) => operatorTry(c, async () => operatorPage(c, { chats: await telegram.findChats() })));
+  app.post("/operator/telegram/test", (c) => operatorTry(c, async () => {
+    await telegram.sendTest();
+    return c.redirect("/operator?ok=telegram", 303);
   }));
   app.post("/operator/leads/:id/done", async (c) => {
     await pool.query("UPDATE leads SET handled_at = now() WHERE id = $1", [uuid(c)]);

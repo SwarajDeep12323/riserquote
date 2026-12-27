@@ -39,6 +39,8 @@ You need a [Render](https://render.com) account connected to GitHub.
 
 2. **Log in** at the `onrender.com` address Render shows, plus `/login`. A made-up company is there, and Gemini reads its three reports within a few minutes. Then delete `OPERATOR_PASSWORD` from the service's Environment page. It only sets the first password. To change it later, click **Password** at the top of the app.
 
+3. **Telegram alerts, optional.** In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token it gives you in `TELEGRAM_BOT_TOKEN` on the Environment page. Open your new bot and press **Start**. Then, on the Contractors page, **Find my chat id** shows the number for `TELEGRAM_CHAT_ID`. Alerts carry a company's name and a count, nothing from the reports.
+
 What free means:
 
 - **Made-up reports only.** Google may use what a free key sends to improve its products, and people may read it. The app refuses uploads for every company except the demo one.
@@ -92,6 +94,7 @@ One Node process serves the pages and reads queued reports. Postgres holds every
 | `src/reports.ts` | Upload, queue, and the checks on what the AI returns |
 | `src/findings.ts`, `src/quotes.ts` | Review rules and quote lifecycle |
 | `src/app.tsx`, `src/views/` | Routes and pages |
+| `src/telegram.ts` | Alerts to the operator |
 | `migrations/` | Database schema, applied at startup |
 | `sample-site/` | The public sample page for sales emails, at `/sample/` and on its own static site |
 | `samples/` | Made-up reports, price list and quote log |

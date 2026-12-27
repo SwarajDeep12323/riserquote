@@ -15,6 +15,7 @@ import { SYSTEM_ACTOR } from "../src/audit.ts";
 import { assertIsolationEnforced, migrate, one, pool, rows, withOrg, withSystem } from "../src/db.ts";
 import { preparedReader, samplePath, samplePdf, SAMPLES } from "../src/cli/samples.ts";
 import { readPdfPages } from "../src/pdf-text.ts";
+import { flushAlerts } from "../src/telegram.ts";
 import { addReport, processNextReport } from "../src/reports.ts";
 
 const ORIGIN = "http://localhost:3000";
@@ -605,4 +606,48 @@ test("deleting a contractor removes everything it owned", async () => {
   const left = await withSystem((db) => one<{ n: number }>(db, "SELECT (SELECT count(*) FROM reports) + (SELECT count(*) FROM report_files) + (SELECT count(*) FROM quotes) + (SELECT count(*) FROM audit_log WHERE org_id = $1) AS n", [orgA]));
   assert.equal(left!.n, 0);
   assert.equal(location(await alice.get("/app")), "/login");
+});
+
+test("Telegram alerts say who and how many, and never get in a contractor's way", async (t) => {
+  const real = globalThis.fetch, sent: { url: string; body: { chat_id?: string; text?: string } }[] = [];
+  let answer: () => Promise<Response> = async () => Response.json({ ok: true, result: [] });
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: JSON.parse(String(init!.body)) }); return answer(); };
+  t.after(() => { globalThis.fetch = real; Object.assign(config.telegram, { token: "", chatId: "" }); });
+  const upload = async (words: string) => bob.post("/app/reports", { file: new File([new Uint8Array(await pdfWith(words))], "Secret Tower.pdf") }, { accept: "application/json" });
+
+  assert.equal((await upload("before any setup")).status, 200);
+  assert.match(await (await founder.get("/operator")).text(), /Off\. To turn them on/);
+  assert.equal((await founder.post("/operator/telegram/test")).status, 400);
+  assert.equal(sent.length, 0, "with nothing set, nothing is sent");
+
+  config.telegram.token = "123:secret";
+  assert.match(await (await founder.post("/operator/telegram/find")).text(), /press Start/);
+  answer = async () => Response.json({ ok: true, result: [{ message: { chat: { id: 77, first_name: "<b>Sam" } } }] });
+  const found = await (await founder.post("/operator/telegram/find")).text();
+  assert.match(found, /&lt;b&gt;Sam: <b>77<\/b>/);
+  assert.doesNotMatch(found, /123:secret/);
+  assert.equal((await bob.post("/operator/telegram/find")).status, 404, "only the operator can");
+
+  config.telegram.chatId = "77";
+  sent.length = 0;
+  for (const words of ["Secret Tower one", "Secret Tower two", "Secret Tower three"]) assert.equal((await upload(words)).status, 200);
+  assert.equal(sent.length, 0, "waits for the rest of the folder");
+  await flushAlerts();
+  assert.deepEqual(sent.map((s) => [s.body.chat_id, s.body.text]), [["77", `Bravo Fire uploaded 3 reports.\n${ORIGIN}/operator`]]);
+  await flushAlerts();
+  assert.equal(sent.length, 1);
+
+  assert.equal(location(await founder.post("/operator/telegram/test")), "/operator?ok=telegram");
+  answer = async () => Response.json({ ok: false, error_code: 401, description: "Unauthorized" });
+  assert.match(await (await founder.post("/operator/telegram/test")).text(), /doesn&#39;t know this bot token/);
+
+  const logged: string[] = [], error = console.error;
+  console.error = (...parts) => logged.push(parts.join(" "));
+  answer = async () => { throw new Error("connect failed https://api.telegram.org/bot123:secret/sendMessage"); };
+  assert.match(await (await founder.post("/operator/telegram/test")).text(), /could not be reached/);
+  answer = async () => Response.json({ ok: false, error_code: 403, description: "blocked" });
+  assert.equal((await upload("while Telegram refuses")).status, 200);
+  await flushAlerts();
+  console.error = error;
+  assert.deepEqual(logged, ["Telegram alert not sent: blocked"]);
 });

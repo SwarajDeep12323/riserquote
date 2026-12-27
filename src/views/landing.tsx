@@ -136,6 +136,7 @@ export const DataPage = () => (
         <li><b>Us, in India.</b> A person checks every item against your report.</li>
         <li>{READER.who} The PDFs, and the text of related findings, quote descriptions and price list names, are sent to its paid API to be read. We don't send it your prices.</li>
         <li><b>Render</b>, the company that hosts our application and database.</li>
+        {config.telegram.chatId && <li><b>Telegram</b> sends us an alert when you upload reports or approve a quote. It carries your company's name and the number of reports, and nothing from inside them.</li>}
       </ul>
       <p>Other contractors who use RiserQuote can't see your files. The database itself blocks one company's account from reading another's rows.</p>
       <h2>How long they are kept</h2>
@@ -148,7 +149,7 @@ export const DataPage = () => (
         <li>We don't use them as examples in our marketing.</li>
       </ul>
       <h2>If you leave your details on this site</h2>
-      <p>We store what you type in the request form and use it to reply to you. We don't use tracking cookies or analytics. Logging in sets one cookie that keeps you signed in.</p>
+      <p>We store what you type in the request form and use it to reply to you.{config.telegram.chatId && " Telegram sends us an alert with your company's name."} We don't use tracking cookies or analytics. Logging in sets one cookie that keeps you signed in.</p>
       {config.contactEmail && <p>To have anything deleted, write to <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>.</p>}
     </main>
     <Footer />

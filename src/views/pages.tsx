@@ -1,3 +1,4 @@
+import type { Chat } from "../telegram.ts";
 import type { Session } from "../accounts.ts";
 import { FOLLOWUP_DAYS, showDate } from "../dates.ts";
 import { formatMoney, formatQty, formatTaxRate } from "../money.ts";
@@ -261,7 +262,7 @@ export const PLAN_LABELS: Record<string, string> = { proof: "Free trial", pilot:
 export const OperatorPage = (p: {
   ctx: AppContext; orgs: OperatorOrg[]; users: { id: string; org_id: string; name: string; email: string; active: boolean }[];
   leads: { id: string; name: string; company: string; email: string; phone: string; state: string; reports_per_month: string; message: string; created_at: Date }[];
-  link?: { email: string; url: string }; notice?: string; error?: string; session: Session;
+  link?: { email: string; url: string }; telegram: { token: boolean; chat: boolean }; chats?: Chat[]; notice?: string; error?: string; session: Session;
 }) => (
   <App ctx={p.ctx} title="Contractors" tab="operator" notice={p.notice}>
     <h1>Contractors</h1>
@@ -285,5 +286,10 @@ export const OperatorPage = (p: {
       <td>{l.created_at.toLocaleString("en-US", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}<small>India time</small></td><td>{l.company}<small>{l.state}</small></td><td>{l.name}<small>{l.email} {l.phone}</small></td>
       <td>{l.reports_per_month && `${l.reports_per_month} reports a month. `}{l.message}</td><td><form method="post" action={`/operator/leads/${l.id}/done`}><button>Done</button></form></td>
     </tr>)}</tbody></table> : <p class="muted">No open requests.</p>}
+    <h2>Telegram alerts</h2>
+    {p.chats && <div class="notice"><p>These people wrote to your bot. Find your own name and copy its number into <b>TELEGRAM_CHAT_ID</b> in Render.</p>{p.chats.map((chat) => <p>{chat.name}: <b>{chat.id}</b></p>)}</div>}
+    {!p.telegram.token ? <p class="muted">Off. To turn them on, add TELEGRAM_BOT_TOKEN on the Environment page in Render.</p>
+      : !p.telegram.chat ? <><p>The bot token is set. Open your bot in Telegram and press Start, then press this button.</p><form method="post" action="/operator/telegram/find"><button>Find my chat id</button></form></>
+      : <><p>You get a message when a contractor uploads reports or approves a quote, and when someone fills in the website form.</p><form method="post" action="/operator/telegram/test"><button>Send a test message</button></form></>}
   </App>
 );

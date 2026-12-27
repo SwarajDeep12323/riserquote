@@ -42,6 +42,8 @@ export const config = {
   /** Set only where the host overwrites this header itself. Otherwise a visitor could invent their address. */
   trustedIpHeader: process.env.TRUSTED_IP_HEADER || "",
   contactEmail: process.env.CONTACT_EMAIL || "",
+  /** Alerts to the operator. Off until both are set. */
+  telegram: { token: firstKey(process.env.TELEGRAM_BOT_TOKEN), chatId: firstKey(process.env.TELEGRAM_CHAT_ID) },
   legalName: process.env.LEGAL_NAME || "RiserQuote",
 };
 
