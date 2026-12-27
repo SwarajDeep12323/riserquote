@@ -208,3 +208,7 @@ kbd { font: 600 .78rem/1 Barlow, sans-serif; border: 1px solid currentColor; bor
 }
 
 .short-form { max-width: 26rem; }
+
+@media (max-width: 30rem) {
+  .plans th, .plans td { font-size: .95rem; padding: .7rem .4rem; } .plans th { white-space: normal; line-height: 1.2; }
+}

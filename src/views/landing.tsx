@@ -81,17 +81,17 @@ export const Landing = ({ sent }: { sent: boolean }) => (
         <p>Start with three of your own reports, free. If the result is useful, clear your backlog next.</p>
         <div class="pilot">
           <span class="price">[price removed]</span>
-          <div><h3>Backlog pilot</h3><p>Up to 150 reports from the past six months, returned within five business days of getting your complete files. You pay upfront. If we find less than [price removed] of repairs you never quoted, priced from your own list, we refund the full [price removed].</p></div>
+          <div><h3>Backlog pilot, paid once</h3><p>A one-time job, not a subscription. Up to 150 reports from the past six months, returned within five business days of getting your complete files. You pay upfront. If we find less than [price removed] of repairs you never quoted, priced from your own list, we refund the full [price removed].</p></div>
         </div>
         <div class="scroll"><table class="plans">
-          <thead><tr><th>Monthly plan</th><th class="num">Price</th><th class="num">Reports included</th></tr></thead>
+          <thead><tr><th>Plan</th><th class="num">Monthly</th><th class="num">Yearly</th><th class="num">Reports a month</th></tr></thead>
           <tbody>
-            <tr><td>Starter</td><td class="num">[price removed]</td><td class="num">60</td></tr>
-            <tr><td>Growth</td><td class="num">[price removed]</td><td class="num">150</td></tr>
-            <tr><td>Pro</td><td class="num">[price removed]</td><td class="num">350</td></tr>
+            <tr><td>Starter</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">60</td></tr>
+            <tr><td>Growth</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">150</td></tr>
+            <tr><td>Pro</td><td class="num">[price removed]</td><td class="num">[price removed]</td><td class="num">350</td></tr>
           </tbody>
         </table></div>
-        <p>Plans run month to month. Extra reports are [price removed] each.</p>
+        <p>Monthly plans run month to month. Yearly plans are paid upfront. Extra reports are [price removed] each on either.</p>
       </div></section>
 
       <section class="band tint"><div class="wrap">
