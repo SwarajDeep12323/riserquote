@@ -77,7 +77,7 @@ export const Landing = ({ sent }: { sent: boolean }) => (
       </div></section>
 
       <section class="band" id="pricing"><div class="wrap">
-        <h2>Pricing</h2>
+        <h2>[price removed] a report</h2>
         <p>Start with a free trial. We check up to 20 of your past reports, list the failed items with no quote, and draft quotes for three reports you choose. You don't need a card.</p>
         <div class="pilot">
           <span class="price">[price removed]</span>
