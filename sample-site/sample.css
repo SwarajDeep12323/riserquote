@@ -1,0 +1,32 @@
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+
+* { box-sizing: border-box; }
+html { font: 400 17px/1.5 Barlow, system-ui, sans-serif; color: #18242e; background: #eef1f3; -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+header, main { max-width: 48rem; margin: 0 auto; padding: 1rem 1.25rem; }
+main { padding-bottom: 4rem; }
+h1, h2, .mark { font-family: "Barlow Condensed", Barlow, sans-serif; font-weight: 600; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 7vw, 3.2rem); margin: 1.5rem 0 .6rem; }
+h2 { font-size: 1.7rem; margin: 2.6rem 0 .8rem; }
+p { margin: 0 0 1rem; }
+.mark { display: inline-flex; align-items: center; gap: .3rem; font-size: 1.45rem; color: inherit; text-decoration: none; }
+.mark svg { color: #b3261e; }
+
+.files { list-style: none; margin: 1.4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
+.button { display: block; color: inherit; background: #fff; border: 1px solid #8a98a2; border-radius: 4px; padding: .8rem 1rem; text-decoration: none; }
+.button:hover { background: #f6f8f9; }
+.button b { display: block; font-weight: 600; color: #1f5a86; text-decoration: underline; text-underline-offset: 2px; }
+.button.primary { display: inline-block; font-weight: 600; color: #fff; background: #b3261e; border-color: #b3261e; }
+.button.primary:hover { background: #8f1d17; }
+:focus-visible { outline: 3px solid #1f5a86; outline-offset: 2px; }
+
+table { width: 100%; border-collapse: collapse; background: #fff; margin: 0 0 1rem; }
+th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid #cfd7dc; }
+th { font-size: .92rem; font-weight: 600; color: #55646f; }
+th:first-child { width: 48%; }
+td span { display: inline-block; white-space: nowrap; font-size: .9rem; font-weight: 600; line-height: 1.3; padding: .12rem .5rem; margin-right: .3rem; border-radius: 3px; }
+.priced { background: #e0f1e8; color: #1c6b45; }
+.ask { background: #f2c230; }
+.visit { background: #fbe9e7; color: #8f1d17; }

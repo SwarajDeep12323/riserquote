@@ -86,6 +86,14 @@ test("forms sent from another site are refused", async () => {
   assert.equal((await alice.post("/app/settings", { name: "Hacked" }, { origin: "null" })).status, 400);
 });
 
+test("the sample page and every file it links to are public", async () => {
+  const visitor = new Browser(), page = await (await visitor.get("/sample/")).text();
+  assert.equal((await visitor.get("/sample")).headers.get("location"), "/sample/", "relative links need the slash");
+  const files = [...page.matchAll(/(?:href|src)="([^":]+)"/g)].map((m) => m[1]!);
+  assert.ok(files.includes("report.pdf") && files.includes("quote.pdf"));
+  for (const file of files) assert.equal((await visitor.get(`/sample/${file}`)).status, 200, file);
+});
+
 test("repeated wrong passwords are slowed down", async () => {
   const guesser = new Browser();
   for (let i = 0; i < 10; i++) assert.equal((await guesser.post("/login", { email: "nobody@example.com", password: "x" })).status, 401);

@@ -93,6 +93,10 @@ export function createApp() {
     return c.text("ok");
   });
   app.get("/static/*", serveAsset);
+  // Also published as a static site that never sleeps. See render.yaml.
+  app.get("/sample", (c) => c.redirect("/sample/", 301));
+  app.get("/sample/", async (c) => c.html(await readFile(new URL("../sample-site/index.html", import.meta.url), "utf8")));
+  app.get("/sample/*", serveAsset);
   app.get("/", (c) => html(c, <Landing sent={c.req.query("sent") === "1"} />));
   app.get("/data", (c) => html(c, <DataPage />));
 
@@ -386,7 +390,7 @@ export function createApp() {
     const { quote, lines, logo } = await inOrg(c, async (db) => ({
       ...(await quotes.getQuote(db, id)), logo: (await one<{ logo: Buffer | null }>(db, "SELECT logo FROM orgs WHERE id = $1", [org.id]))!.logo,
     }));
-    const pdf = await quotePdf(quote, lines, quote.issuer ?? org, logo);
+    const pdf = await quotePdf(quote, lines, quote.issuer ?? org, logo, org.is_demo);
     const name = `${quote.number}${quote.status === "draft" || quote.status === "ready" ? "-draft" : ""}`.replace(/[^\w-]/g, "_");
     return c.body(new Uint8Array(pdf), 200, { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name}.pdf"` });
   });
@@ -626,7 +630,7 @@ const ASSET_ROOTS: [prefix: string, dir: string][] = [
   ["/static/pdfjs/wasm/", root("../node_modules/pdfjs-dist/wasm/")], ["/static/pdfjs/cmaps/", root("../node_modules/pdfjs-dist/cmaps/")],
   ["/static/pdfjs/standard_fonts/", root("../node_modules/pdfjs-dist/standard_fonts/")], ["/static/pdfjs/", root("../node_modules/pdfjs-dist/build/")],
   ["/static/fonts/barlow-condensed/", root("../node_modules/@fontsource/barlow-condensed/files/")], ["/static/fonts/barlow/", root("../node_modules/@fontsource/barlow/files/")],
-  ["/static/", root("../public/")],
+  ["/static/", root("../public/")], ["/sample/", root("../sample-site/")],
 ];
 const TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",

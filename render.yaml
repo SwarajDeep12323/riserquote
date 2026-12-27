@@ -34,3 +34,22 @@ services:
         sync: false
       - key: CONTACT_EMAIL
         sync: false
+
+  # The sample page linked from sales emails. Static sites are free and never sleep.
+  - type: web
+    name: riserquote-sample
+    runtime: static
+    buildCommand: echo "nothing to build"
+    staticPublishPath: ./sample-site
+    buildFilter:
+      paths: [sample-site/**]
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff

@@ -92,6 +92,7 @@ One Node process serves the pages and reads queued reports. Postgres holds every
 | `src/findings.ts`, `src/quotes.ts` | Review rules and quote lifecycle |
 | `src/app.tsx`, `src/views/` | Routes and pages |
 | `migrations/` | Database schema, applied at startup |
+| `sample-site/` | The public sample page for sales emails, at `/sample/` and on its own static site |
 | `samples/` | Made-up reports, price list and quote log |
 
 **Keeping contractors apart.** Every table with customer data has Postgres row-level security, forced even for the table owner. Contractor data is read through `withOrg`, which sets the one contractor a transaction may see. Foreign keys include the contractor id. Each form names the contractor it was drawn for, so a stale tab can't save into the wrong account. A test fails if a new table with an `org_id` column lacks these rules.

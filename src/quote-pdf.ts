@@ -11,7 +11,7 @@ const clean = (s: string) =>
   s.replaceAll("\r", "").replace(/[″“”]/g, '"').replace(/[′‘’]/g, "'").replace(/[‐‑‒]/g, "-").replaceAll("≤", "<=").replaceAll("≥", ">=")
     .replace(/[^\n\x20-\x7e\u00a0-\u00ff\u2013\u2014\u2022\u2026]/g, "?");
 
-export function quotePdf(quote: Quote, lines: QuoteLine[], issuer: Issuer, logo: Buffer | null): Promise<Buffer> {
+export function quotePdf(quote: Quote, lines: QuoteLine[], issuer: Issuer, logo: Buffer | null, sample = false): Promise<Buffer> {
   const doc = new PDFDocument({
     size: "LETTER", margins: { top: 54, bottom: 40, left: LEFT, right: 612 - RIGHT }, bufferPages: true,
     info: { Title: `Repair quote ${quote.number}`, Author: clean(issuer.name) },
@@ -38,6 +38,7 @@ export function quotePdf(quote: Quote, lines: QuoteLine[], issuer: Issuer, logo:
     onNewPage?.();
   };
 
+  if (sample) text("SAMPLE. Made-up building, findings and prices, for demonstration only.", LEFT, 34, { bold: true, size: 8.5, color: RED });
   let companyTop = y;
   if (logo) {
     try {
