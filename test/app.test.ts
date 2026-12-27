@@ -93,7 +93,8 @@ test("the sample page and every file it links to are public", async () => {
   assert.equal((await visitor.get("/sample")).headers.get("location"), "/sample/", "relative links need the slash");
   const files = [...page.matchAll(/(?:href|src)="([^":]+)"/g)].map((m) => m[1]!);
   assert.ok(files.includes("report.pdf") && files.includes("quote.pdf") && files.includes("presentation.pdf"));
-  for (const file of files) assert.equal((await visitor.get(`/sample/${file}`)).status, 200, file);
+  assert.ok(files.includes("video.mp4"));
+  for (const file of [...files, "video.html"]) assert.equal((await visitor.get(`/sample/${file}`)).status, file === "video.mp4" ? 302 : 200, file);
 });
 
 test("the public site shows none of RiserQuote's own prices", async () => {

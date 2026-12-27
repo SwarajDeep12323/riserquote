@@ -34,6 +34,7 @@ import { FindingCard, Workbench } from "./views/workbench.tsx";
 type Env = { Bindings: Partial<HttpBindings>; Variables: { upload: FormData; session: accounts.Session; org: quotes.Org; actor: Actor } };
 type Ctx = Context<Env>;
 
+const VIDEO_HOST = "https://riserquote-sample.onrender.com";
 const COOKIE = config.secureCookies ? "__Host-session" : "session";
 const MB = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -57,7 +58,7 @@ export function createApp() {
 
   app.use(async (c, next) => {
     await next();
-    c.header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    c.header("Content-Security-Policy", `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' ${VIDEO_HOST}; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
     c.header("Referrer-Policy", "same-origin"); // with no-referrer, older Safari sends no origin and its forms are blocked
@@ -100,6 +101,7 @@ export function createApp() {
   // Also published as a static site that never sleeps. See render.yaml.
   app.get("/sample", (c) => c.redirect("/sample/", 301));
   app.get("/sample/", async (c) => c.html(await readFile(new URL("../sample-site/index.html", import.meta.url), "utf8")));
+  app.get("/sample/video.mp4", (c) => c.redirect(`${VIDEO_HOST}/video.mp4`, 302)); // too heavy for this small server
   app.get("/sample/*", serveAsset);
   app.get("/", (c) => html(c, <Landing sent={c.req.query("sent") === "1"} />));
   app.get("/data", (c) => html(c, <DataPage />));
@@ -668,7 +670,7 @@ const ASSET_ROOTS: [prefix: string, dir: string][] = [
   ["/static/", root("../public/")], ["/sample/", root("../sample-site/")],
 ];
 const TYPES: Record<string, string> = {
-  ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+  ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".vtt": "text/vtt; charset=utf-8",
   ".woff2": "font/woff2", ".wasm": "application/wasm", ".csv": "text/csv; charset=utf-8", ".pdf": "application/pdf",
 };
 

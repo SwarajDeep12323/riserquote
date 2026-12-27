@@ -30,3 +30,4 @@ td span { display: inline-block; white-space: nowrap; font-size: .9rem; font-wei
 .priced { background: #e0f1e8; color: #1c6b45; }
 .ask { background: #f2c230; }
 .visit { background: #fbe9e7; color: #8f1d17; }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-bottom: 1rem; background: #18242c; }
